@@ -14,6 +14,8 @@ class PhotoReportController extends Controller
     {
         $findings = Finding::where('is_active', true)->get();
         $recommendations = Recommendation::where('is_active', true)->get();
+        // Load the relationship to prevent N+1 issues or null errors in view
+        $photo->load('photoReport'); 
         $photoReport = $photo->photoReport;
         
         return view('photo-reports.edit', compact('photo', 'findings', 'recommendations', 'photoReport'));
@@ -23,7 +25,7 @@ class PhotoReportController extends Controller
     {
         $validated = $request->validate([
             'caption' => 'nullable|string|max:255',
-            'finding_id' => 'nullable|exists:findings,id',
+            'finding_id' => 'nullable|exists:findings,id', // Assumes NULL is sent if "Custom" is selected
             'custom_finding' => 'nullable|string',
             'recommendation_id' => 'nullable|exists:recommendations,id',
             'custom_recommendation' => 'nullable|string',
@@ -32,63 +34,30 @@ class PhotoReportController extends Controller
         // Update photo caption
         $photo->update(['caption' => $validated['caption']]);
 
-        // Update or create photo report
-        $reportData = [
-            'finding_id' => $validated['finding_id'] ?? null,
-            'custom_finding' => $validated['custom_finding'] ?? null,
-            'recommendation_id' => $validated['recommendation_id'] ?? null,
-            'custom_recommendation' => $validated['custom_recommendation'] ?? null,
-        ];
+        // ---------------------------------------------------------
+        // LOGIC: MUTUAL EXCLUSION
+        // If a Standard ID is chosen, we MUST clear the Custom text.
+        // ---------------------------------------------------------
 
-        $photo->photoReport()->updateOrCreate(
-            ['photo_id' => $photo->id],
-            $reportData
-        );
+        // 1. Handle Findings
+        $findingId = $validated['finding_id'] ?? null;
+        $customFinding = $validated['custom_finding'] ?? null;
 
-        return back()->with('success', 'Photo report updated successfully.');
-    }
-
-public function bulkEdit(Request $request)
-{
-    $photoIds = $request->input('photo_ids', []);
-
-    // Ensure $photoIds is an array
-    if (is_string($photoIds)) {
-        $photoIds = explode(',', $photoIds);
-    }
-
-    $photos = Photo::whereIn('id', $photoIds)
-        ->with('photoReport')
-        ->get();
-
-    $findings = Finding::where('is_active', true)->get();
-    $recommendations = Recommendation::where('is_active', true)->get();
-
-    return view('photo-reports.bulk-edit', compact('photos', 'findings', 'recommendations'));
-}
-
-public function bulkUpdate(Request $request)
-{
-    $request->validate([
-        'reports' => 'required|array',
-        'reports.*.photo_id' => 'required|exists:photos,id',
-    ]);
-
-    foreach ($request->reports as $reportData) {
-        $photo = Photo::find($reportData['photo_id']);
-
-        // Update caption
-        if (isset($reportData['caption'])) {
-            $photo->update(['caption' => $reportData['caption']]);
+        if ($findingId) {
+            // If user selected a standard finding, ignore/clear custom text
+            $customFinding = null;
         }
 
-        // Determine actual IDs or null for "custom"
-        $findingId = ($reportData['finding_id'] ?? null) === 'custom' ? null : ($reportData['finding_id'] ?? null);
-        $recommendationId = ($reportData['recommendation_id'] ?? null) === 'custom' ? null : ($reportData['recommendation_id'] ?? null);
+        // 2. Handle Recommendations
+        $recommendationId = $validated['recommendation_id'] ?? null;
+        $customRecommendation = $validated['custom_recommendation'] ?? null;
 
-        $customFinding = $reportData['custom_finding'] ?? null;
-        $customRecommendation = $reportData['custom_recommendation'] ?? null;
+        if ($recommendationId) {
+            // If user selected a standard recommendation, ignore/clear custom text
+            $customRecommendation = null;
+        }
 
+        // Update or create photo report
         $photo->photoReport()->updateOrCreate(
             ['photo_id' => $photo->id],
             [
@@ -98,9 +67,83 @@ public function bulkUpdate(Request $request)
                 'custom_recommendation' => $customRecommendation,
             ]
         );
+
+        return back()->with('success', 'Photo report updated successfully.');
     }
 
-    return redirect()->back()->with('success', 'Reports updated successfully.');
-}
+    public function bulkEdit(Request $request)
+    {
+        $photoIds = $request->input('photo_ids', []);
 
+        if (is_string($photoIds)) {
+            $photoIds = explode(',', $photoIds);
+        }
+
+        $photos = Photo::whereIn('id', $photoIds)
+            ->with('photoReport')
+            ->get();
+
+        $findings = Finding::where('is_active', true)->get();
+        $recommendations = Recommendation::where('is_active', true)->get();
+
+        return view('photo-reports.bulk-edit', compact('photos', 'findings', 'recommendations'));
+    }
+
+    public function bulkUpdate(Request $request)
+    {
+        $request->validate([
+            'reports' => 'required|array',
+            'reports.*.photo_id' => 'required|exists:photos,id',
+        ]);
+
+        foreach ($request->reports as $reportData) {
+            $photo = Photo::find($reportData['photo_id']);
+
+            if (isset($reportData['caption'])) {
+                $photo->update(['caption' => $reportData['caption']]);
+            }
+
+            // ---------------------------------------------------------
+            // LOGIC: BULK MUTUAL EXCLUSION
+            // ---------------------------------------------------------
+
+            // 1. Determine Finding
+            $rawFindingId = $reportData['finding_id'] ?? null;
+            
+            if ($rawFindingId && $rawFindingId !== 'custom') {
+                // User selected a Standard Finding
+                $findingId = $rawFindingId;
+                $customFinding = null; // FORCE NULL to avoid showing old custom data
+            } else {
+                // User selected "Custom" or nothing
+                $findingId = null;
+                $customFinding = $reportData['custom_finding'] ?? null;
+            }
+
+            // 2. Determine Recommendation
+            $rawRecId = $reportData['recommendation_id'] ?? null;
+
+            if ($rawRecId && $rawRecId !== 'custom') {
+                // User selected a Standard Recommendation
+                $recommendationId = $rawRecId;
+                $customRecommendation = null; // FORCE NULL
+            } else {
+                // User selected "Custom" or nothing
+                $recommendationId = null;
+                $customRecommendation = $reportData['custom_recommendation'] ?? null;
+            }
+
+            $photo->photoReport()->updateOrCreate(
+                ['photo_id' => $photo->id],
+                [
+                    'finding_id' => $findingId,
+                    'custom_finding' => $customFinding,
+                    'recommendation_id' => $recommendationId,
+                    'custom_recommendation' => $customRecommendation,
+                ]
+            );
+        }
+
+        return redirect()->back()->with('success', 'Reports updated successfully.');
+    }
 }

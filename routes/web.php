@@ -38,8 +38,17 @@ Route::middleware(['auth'])->group(function () {
     Route::post('photo-reports/bulk-update', [PhotoReportController::class, 'bulkUpdate'])->name('photo-reports.bulk-update');
 
     // Reports
-    Route::get('inspections/{inspection}/report/preview', [ReportController::class, 'preview'])->name('reports.preview');
-    Route::get('inspections/{inspection}/report/generate', [ReportController::class, 'generate'])->name('reports.generate');
+    Route::middleware(['auth'])->group(function () {
+    Route::prefix('inspections')->name('inspections.')->group(function () {
+        
+        // DOCX Report Routes
+        Route::get('{inspection}/report/docx', [ReportController::class, 'generateDocx'])
+            ->name('generate');
+        Route::get('{inspection}/report/preview-docx', [ReportController::class, 'previewDocx'])
+            ->name('preview');
+        
+    });
+});
 });
 
 
