@@ -27,18 +27,45 @@
 <!-- Upload Photos -->
 <div class="bg-white rounded-lg shadow p-6 mb-6">
     <h3 class="text-xl font-bold mb-4">Upload Photos</h3>
-    <form method="POST" action="{{ route('photos.upload', $inspection) }}" enctype="multipart/form-data">
+    <form method="POST" action="{{ route('photos.upload', $inspection) }}" enctype="multipart/form-data" id="uploadForm">
         @csrf
+        <input type="hidden" name="photo_group" id="photo_group" value="">
+        
+        <div class="mb-4">
+            <label class="block text-gray-700 font-bold mb-2">Upload Type</label>
+            <div class="space-y-2">
+                <label class="flex items-center">
+                    <input type="radio" name="upload_type" value="new_group" checked onclick="setUploadType('new_group')" class="mr-2">
+                    <span>New Photo Group (creates Photo 1, Photo 2, etc.)</span>
+                </label>
+                <label class="flex items-center">
+                    <input type="radio" name="upload_type" value="existing_group" onclick="setUploadType('existing_group')" class="mr-2">
+                    <span>Add to Existing Group (add Photo 1.2, 1.3, etc.)</span>
+                </label>
+            </div>
+        </div>
+
+        <div id="groupSelector" style="display: none;" class="mb-4">
+            <label class="block text-gray-700 font-bold mb-2">Select Photo Group</label>
+            <select name="photo_group_select" id="photo_group_select" class="border rounded px-3 py-2 w-full">
+                <option value="">-- Select Photo Group --</option>
+                @foreach($groupedPhotos as $groupNumber => $photos)
+                    <option value="{{ $groupNumber }}">Photo {{ $groupNumber }} ({{ $photos->count() }}/3 photos)</option>
+                @endforeach
+            </select>
+            <p class="text-xs text-gray-500 mt-1">Maximum 3 photos per group</p>
+        </div>
+
         <div class="mb-4">
             <label class="block text-gray-700 font-bold mb-2">Date Taken</label>
             <input type="date" name="date_taken" required value="{{ date('Y-m-d') }}"
                 class="border rounded px-3 py-2">
         </div>
         <div class="mb-4">
-            <label class="block text-gray-700 font-bold mb-2">Select Photos (multiple)</label>
-            <input type="file" name="photos[]" multiple accept="image/*" required
+            <label class="block text-gray-700 font-bold mb-2">Select Photos (max 3 per group)</label>
+            <input type="file" name="photos[]" multiple accept="image/*" required max="3"
                 class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
-            <p class="text-sm text-gray-500 mt-1">You can select multiple photos at once</p>
+            <p class="text-sm text-gray-500 mt-1">Select 1-3 photos. Each group can have maximum 3 photos (e.g., Photo 1.1, 1.2, 1.3)</p>
         </div>
         <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
             <i class="fas fa-upload mr-2"></i>Upload Photos
@@ -47,10 +74,10 @@
 </div>
 
 <!-- Photos Grid -->
-@if($photos->count() > 0)
+@if($groupedPhotos->count() > 0)
 <div class="bg-white rounded-lg shadow p-6">
     <div class="flex justify-between items-center mb-4">
-        <h3 class="text-xl font-bold">Uploaded Photos ({{ $photos->count() }})</h3>
+        <h3 class="text-xl font-bold">Uploaded Photos ({{ $groupedPhotos->sum(function($group) { return $group->count(); }) }} photos in {{ $groupedPhotos->count() }} groups)</h3>
         <div class="space-x-2">
             <button onclick="selectAll()" class="bg-gray-500 text-white px-3 py-1 rounded text-sm hover:bg-gray-600">
                 Select All
@@ -61,47 +88,67 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        @foreach($photos as $photo)
-        <div class="border rounded-lg p-4 hover:shadow-lg transition">
-            <div class="mb-2">
-                <input type="checkbox" class="photo-checkbox" value="{{ $photo->id }}" 
-                    id="photo-{{ $photo->id }}">
-                <label for="photo-{{ $photo->id }}" class="ml-2 text-sm font-semibold">
-                    Photo {{ $loop->iteration }}
-                </label>
-            </div>
-            
-            <a href="{{ $photo->url }}" target="_blank">
-                <img src="{{ $photo->url }}" alt="Photo {{ $loop->iteration }}" 
-                    class="w-full h-48 object-cover rounded mb-3">
-            </a>
-
-            <div class="text-sm mb-2">
-                <p class="text-gray-600">{{ $photo->caption ?? 'No caption' }}</p>
-                @if($photo->photoReport)
-                    <div class="mt-2 p-2 bg-gray-50 rounded text-xs">
-                        <p><strong>Finding:</strong> {{ Str::limit($photo->photoReport->finding_text, 60) }}</p>
-                        <p><strong>Recommendation:</strong> {{ Str::limit($photo->photoReport->recommendation_text, 60) }}</p>
-                    </div>
-                @else
-                    <p class="text-yellow-600 mt-2">⚠️ No report data</p>
+    <div class="space-y-6">
+        @foreach($groupedPhotos as $groupNumber => $photos)
+        <!-- Photo Group -->
+        <div class="border-2 border-blue-200 rounded-lg p-4 bg-blue-50">
+            <div class="mb-4">
+                <h4 class="text-lg font-bold text-blue-800">
+                    <i class="fas fa-layer-group mr-2"></i>Photo {{ $groupNumber }} 
+                    <span class="text-sm font-normal text-gray-600">({{ $photos->count() }} photo{{ $photos->count() > 1 ? 's' : '' }})</span>
+                </h4>
+                @if($photos->count() < 3)
+                    <button onclick="addToGroup({{ $groupNumber }})" 
+                        class="mt-2 bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">
+                        <i class="fas fa-plus"></i> Add More Photos ({{ 3 - $photos->count() }} remaining)
+                    </button>
                 @endif
             </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                @foreach($photos as $photo)
+                <div class="border border-gray-300 rounded-lg p-3 bg-white hover:shadow-md transition">
+                    <div class="mb-2">
+                        <input type="checkbox" class="photo-checkbox" value="{{ $photo->id }}" 
+                            id="photo-{{ $photo->id }}">
+                        <label for="photo-{{ $photo->id }}" class="ml-2 font-semibold text-gray-700">
+                            Photo {{ $photo->photo_number }}
+                        </label>
+                    </div>
+                    
+                    <a href="{{ $photo->url }}" target="_blank">
+                        <img src="{{ $photo->url }}" alt="Photo {{ $photo->photo_number }}" 
+                            class="w-full h-40 object-cover rounded mb-2">
+                    </a>
+                    
+                    <div class="text-xs mb-2">
+                        <p class="text-gray-600 mb-1">{{ $photo->caption ?? 'No caption' }}</p>
+                        @if($photo->photoReport)
+                            <div class="p-2 bg-gray-50 rounded">
+                                <p><strong>Finding:</strong> {{ Str::limit($photo->photoReport->finding_text, 60) }}</p>
+                                <p class="mt-1"><strong>Recommendation:</strong> {{ Str::limit($photo->photoReport->recommendation_text, 60) }}</p>
+                            </div>
+                        @else
+                            <p class="text-yellow-600">⚠️ No report data</p>
+                        @endif
+                    </div>
 
-            <div class="flex justify-between mt-3">
-                <a href="{{ route('photo-reports.edit', $photo) }}" 
-                    class="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700">
-                    <i class="fas fa-edit"></i> Edit
-                </a>
-                <form method="POST" action="{{ route('photos.destroy', $photo) }}" 
-                    onsubmit="return confirm('Delete this photo?')">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700">
-                        <i class="fas fa-trash"></i>
-                    </button>
-                </form>
+                    <div class="flex space-x-1">
+                        <a href="{{ route('photo-reports.edit', $photo) }}" 
+                            class="bg-blue-600 text-white px-2 py-1 rounded text-xs hover:bg-blue-700 flex-1 text-center">
+                            <i class="fas fa-edit"></i> Edit
+                        </a>
+                        <form method="POST" action="{{ route('photos.destroy', $photo) }}" 
+                            onsubmit="return confirm('Delete this photo?')" class="inline">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="bg-red-600 text-white px-2 py-1 rounded text-xs hover:bg-red-700">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                @endforeach
             </div>
         </div>
         @endforeach
@@ -145,6 +192,48 @@ function bulkEdit() {
     const url = '{{ route("photo-reports.bulk-edit") }}?photo_ids=' + selectedIds.join(',');
     window.location.href = url;
 }
+
+function setUploadType(type) {
+    const groupSelector = document.getElementById('groupSelector');
+    const photoGroup = document.getElementById('photo_group');
+    
+    if (type === 'existing_group') {
+        groupSelector.style.display = 'block';
+    } else {
+        groupSelector.style.display = 'none';
+        photoGroup.value = '';
+    }
+}
+
+function addToGroup(groupNumber) {
+    // Select existing group radio button
+    document.querySelector('input[name="upload_type"][value="existing_group"]').checked = true;
+    setUploadType('existing_group');
+    
+    // Set the photo group
+    document.getElementById('photo_group_select').value = groupNumber;
+    document.getElementById('photo_group').value = groupNumber;
+    
+    // Scroll to upload form
+    document.getElementById('uploadForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    
+    // Highlight the form briefly
+    const form = document.getElementById('uploadForm').parentElement;
+    form.classList.add('ring-4', 'ring-green-500');
+    setTimeout(() => {
+        form.classList.remove('ring-4', 'ring-green-500');
+    }, 2000);
+}
+
+// Update hidden field when group selector changes
+document.addEventListener('DOMContentLoaded', function() {
+    const selector = document.getElementById('photo_group_select');
+    const hiddenField = document.getElementById('photo_group');
+    
+    selector?.addEventListener('change', function() {
+        hiddenField.value = this.value;
+    });
+});
 </script>
 @endpush
 @endsection

@@ -12,22 +12,47 @@ class PhotoController extends Controller
 {
     public function index(Inspection $inspection)
     {
-        $photos = $inspection->photos()->with('photoReport')->get();
+        // Get grouped photos
+        $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
         
-        return view('photos.index', compact('inspection', 'photos'));
+        return view('photos.index', compact('inspection', 'groupedPhotos'));
     }
 
     public function upload(Request $request, Inspection $inspection)
     {
         $request->validate([
-            'photos' => 'required|array',
+            'photos' => 'required|array|max:3', // Max 3 photos per group
             'photos.*' => 'image|mimes:jpeg,png,jpg|max:10240',
             'date_taken' => 'required|date',
+            'photo_group' => 'nullable|integer',
+            'upload_type' => 'required|in:new_group,existing_group',
         ]);
 
         $uploadedPhotos = [];
-        $order = $inspection->photos()->max('order') ?? 0;
+        
+        // Determine the photo group
+        if ($request->upload_type === 'new_group' || !$request->photo_group) {
+            $photoGroup = Photo::getNextGroupNumber($inspection->id);
+            $startPosition = 1;
+        } else {
+            // Adding to existing group
+            $photoGroup = $request->photo_group;
+            $existingCount = Photo::where('inspection_id', $inspection->id)
+                ->where('photo_group', $photoGroup)
+                ->count();
+                
+            if ($existingCount >= 3) {
+                return back()->with('error', 'Photo group already has 3 photos (maximum allowed).');
+            }
+            
+            if ($existingCount + count($request->file('photos')) > 3) {
+                return back()->with('error', 'Cannot add ' . count($request->file('photos')) . ' photos. Maximum 3 photos per group.');
+            }
+            
+            $startPosition = $existingCount + 1;
+        }
 
+        $position = $startPosition;
         foreach ($request->file('photos') as $file) {
             $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
             $path = $file->storeAs('inspections/' . $inspection->id, $filename, 'public');
@@ -39,21 +64,22 @@ class PhotoController extends Controller
                 'inspections/' . $inspection->id . '/thumb_' . $filename,
                 $img->encode()
             );
-
-            $order++;
             
             $photo = Photo::create([
                 'inspection_id' => $inspection->id,
+                'photo_group' => $photoGroup,
+                'group_position' => $position,
                 'filename' => $filename,
                 'path' => $path,
                 'date_taken' => $request->date_taken,
-                'order' => $order,
+                'order' => ($photoGroup * 10) + $position, // For general ordering
             ]);
 
             $uploadedPhotos[] = $photo;
+            $position++;
         }
 
-        return back()->with('success', count($uploadedPhotos) . ' photos uploaded successfully.');
+        return back()->with('success', count($uploadedPhotos) . ' photos uploaded successfully to Photo Group ' . $photoGroup . '.');
     }
 
     public function destroy(Photo $photo)
