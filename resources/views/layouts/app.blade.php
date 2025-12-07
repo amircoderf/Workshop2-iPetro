@@ -9,16 +9,42 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     @stack('styles')
     <style>
+        /* Smooth animations */
+        * {
+            transition: all 0.2s ease;
+        }
+        
+        /* Sidebar styling */
+        .sidebar-link {
+            position: relative;
+            transition: all 0.3s ease;
+        }
         .sidebar-link:hover {
-            background-color: rgba(255, 255, 255, 0.1);
+            background-color: rgba(255, 255, 255, 0.15);
+            transform: translateX(4px);
         }
         .sidebar-link.active {
-            background-color: rgba(255, 255, 255, 0.15);
+            background-color: rgba(255, 255, 255, 0.2);
             border-left: 4px solid #fff;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
         }
+        .sidebar-link.active::before {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 3px;
+            height: 70%;
+            background: white;
+            border-radius: 3px 0 0 3px;
+        }
+        
+        /* Sidebar collapse/expand */
         #sidebar {
             width: 16rem;
-            transition: width 0.3s ease;
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
         }
         #sidebar.sidebar-collapsed {
             width: 4rem;
@@ -38,13 +64,96 @@
             opacity: 1;
             display: inline;
         }
+        
+        /* Main content */
         #main-content {
             margin-left: 16rem;
-            transition: margin-left 0.3s ease;
+            transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
         #main-content.content-expanded {
             margin-left: 4rem;
         }
+        
+        /* Button hover effects */
+        button, .btn, a[class*="bg-"] {
+            transition: all 0.2s ease;
+        }
+        button:hover, .btn:hover, a[class*="bg-"]:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        button:active, .btn:active, a[class*="bg-"]:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        
+        /* Card animations */
+        .card-hover {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+        }
+        
+        /* Loading animation */
+        .loading {
+            position: relative;
+            pointer-events: none;
+            opacity: 0.6;
+        }
+        .loading::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            margin: -10px 0 0 -10px;
+            border: 2px solid #3b82f6;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Fade in animation */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease;
+        }
+        
+        /* Tooltip */
+        [data-tooltip] {
+            position: relative;
+        }
+        [data-tooltip]::before {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%) translateY(-8px);
+            padding: 6px 12px;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            border-radius: 6px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s, transform 0.3s;
+            z-index: 1000;
+        }
+        [data-tooltip]:hover::before {
+            opacity: 1;
+            transform: translateX(-50%) translateY(-4px);
+        }
+        
         @media (max-width: 1024px) {
             #sidebar {
                 width: 16rem;
@@ -112,7 +221,7 @@
                         Inspections
                     </div>
                     
-                    <a href="{{ route('inspections.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('inspections.index') ? 'active' : '' }}" title="All Inspections">
+                    <a href="{{ route('inspections.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('inspections.index') && !request()->has('status') && !request()->has('assigned') ? 'active' : '' }}" title="All Inspections">
                         <i class="fas fa-clipboard-list w-6 text-center"></i>
                         <span class="ml-3 sidebar-text">All Inspections</span>
                     </a>
@@ -123,29 +232,29 @@
                             <span class="ml-3 sidebar-text">Create Inspection</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Pending Completion">
+                        <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'pending' ? 'active' : '' }}" title="Pending Completion">
                             <i class="fas fa-clock w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">Pending Completion</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=completed" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Completed">
+                        <a href="{{ route('inspections.index') }}?status=completed" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'completed' ? 'active' : '' }}" title="Completed">
                             <i class="fas fa-check-circle w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">Completed</span>
                         </a>
                     @endif
 
                     @if(Auth::user()->isInspector())
-                        <a href="{{ route('inspections.index') }}?assigned=me" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Assigned to Me">
+                        <a href="{{ route('inspections.index') }}?assigned=me" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('assigned') == 'me' ? 'active' : '' }}" title="Assigned to Me">
                             <i class="fas fa-user-check w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">Assigned to Me</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=in_progress" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="In Progress">
+                        <a href="{{ route('inspections.index') }}?status=in_progress" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'in_progress' ? 'active' : '' }}" title="In Progress">
                             <i class="fas fa-tasks w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">In Progress</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=completed" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Completed">
+                        <a href="{{ route('inspections.index') }}?status=completed" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'completed' ? 'active' : '' }}" title="Completed">
                             <i class="fas fa-check-circle w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">Completed</span>
                         </a>
@@ -226,7 +335,7 @@
         </main>
     </div>
 
-    <!-- Sidebar Hover Script -->
+    <!-- Enhanced Interactive Scripts -->
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const sidebar = document.getElementById('sidebar');
@@ -236,16 +345,128 @@
             sidebar.classList.add('sidebar-collapsed');
             mainContent.classList.add('content-expanded');
 
-            // Expand sidebar on mouse enter
+            // Expand sidebar on mouse enter with delay for better UX
+            let expandTimeout;
             sidebar?.addEventListener('mouseenter', function() {
-                sidebar.classList.remove('sidebar-collapsed');
-                mainContent.classList.remove('content-expanded');
+                clearTimeout(expandTimeout);
+                expandTimeout = setTimeout(() => {
+                    sidebar.classList.remove('sidebar-collapsed');
+                    mainContent.classList.remove('content-expanded');
+                }, 100);
             });
 
             // Collapse sidebar on mouse leave
             sidebar?.addEventListener('mouseleave', function() {
+                clearTimeout(expandTimeout);
                 sidebar.classList.add('sidebar-collapsed');
                 mainContent.classList.add('content-expanded');
+            });
+
+            // Add fade-in animation to main content
+            const contentElements = document.querySelectorAll('#main-content > *');
+            contentElements.forEach((el, index) => {
+                el.style.animationDelay = `${index * 0.1}s`;
+                el.classList.add('fade-in');
+            });
+
+            // Add loading state to forms
+            const forms = document.querySelectorAll('form');
+            forms.forEach(form => {
+                form.addEventListener('submit', function(e) {
+                    const submitBtn = form.querySelector('button[type="submit"]');
+                    if (submitBtn && !submitBtn.classList.contains('loading')) {
+                        submitBtn.classList.add('loading');
+                        submitBtn.disabled = true;
+                    }
+                });
+            });
+
+            // Add hover effect to cards
+            const cards = document.querySelectorAll('.bg-white, [class*="rounded-lg shadow"]');
+            cards.forEach(card => {
+                if (!card.classList.contains('card-hover')) {
+                    card.classList.add('card-hover');
+                }
+            });
+
+            // Auto-hide success/error messages after 5 seconds
+            const alerts = document.querySelectorAll('.bg-green-100, .bg-red-100, .bg-yellow-100');
+            alerts.forEach(alert => {
+                setTimeout(() => {
+                    alert.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+                    alert.style.opacity = '0';
+                    alert.style.transform = 'translateX(100%)';
+                    setTimeout(() => alert.remove(), 500);
+                }, 5000);
+            });
+
+            // Add confirmation dialogs with better styling
+            const deleteForms = document.querySelectorAll('form[method="POST"][onsubmit*="confirm"]');
+            deleteForms.forEach(form => {
+                form.removeAttribute('onsubmit');
+                form.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    if (confirm('Are you sure you want to delete this item? This action cannot be undone.')) {
+                        form.submit();
+                    }
+                });
+            });
+
+            // Add smooth scroll behavior
+            document.documentElement.style.scrollBehavior = 'smooth';
+
+            // Add tooltips to sidebar icons when collapsed
+            const sidebarLinks = sidebar?.querySelectorAll('.sidebar-link');
+            sidebarLinks?.forEach(link => {
+                const title = link.getAttribute('title');
+                if (title) {
+                    link.setAttribute('data-tooltip', title);
+                }
+            });
+
+            // Add ripple effect to buttons
+            document.addEventListener('click', function(e) {
+                const button = e.target.closest('button, a[class*="bg-"]');
+                if (button) {
+                    const ripple = document.createElement('span');
+                    const rect = button.getBoundingClientRect();
+                    const size = Math.max(rect.width, rect.height);
+                    const x = e.clientX - rect.left - size / 2;
+                    const y = e.clientY - rect.top - size / 2;
+                    
+                    ripple.style.cssText = `
+                        position: absolute;
+                        width: ${size}px;
+                        height: ${size}px;
+                        border-radius: 50%;
+                        background: rgba(255, 255, 255, 0.5);
+                        left: ${x}px;
+                        top: ${y}px;
+                        transform: scale(0);
+                        animation: ripple 0.6s ease-out;
+                        pointer-events: none;
+                    `;
+                    
+                    const style = document.createElement('style');
+                    if (!document.querySelector('#ripple-style')) {
+                        style.id = 'ripple-style';
+                        style.textContent = `
+                            @keyframes ripple {
+                                to {
+                                    transform: scale(2);
+                                    opacity: 0;
+                                }
+                            }
+                        `;
+                        document.head.appendChild(style);
+                    }
+                    
+                    button.style.position = 'relative';
+                    button.style.overflow = 'hidden';
+                    button.appendChild(ripple);
+                    
+                    setTimeout(() => ripple.remove(), 600);
+                }
             });
         });
     </script>
