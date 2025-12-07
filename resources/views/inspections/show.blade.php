@@ -29,13 +29,13 @@
                     <i class="fas fa-images mr-2"></i>Manage Photos
                 </a>
                 @if($inspection->photos->count() > 0)
-                    <a href="{{ route('reports.preview', $inspection) }}" 
+                    <a href="{{ route('inspections.report.preview', $inspection) }}" 
                         class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 inline-block">
                         <i class="fas fa-eye mr-2"></i>Preview Report
                     </a>
-                    <a href="{{ route('reports.generate', $inspection) }}" 
+                    <a href="{{ route('inspections.generate', $inspection) }}" 
                         class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 inline-block">
-                        <i class="fas fa-file-pdf mr-2"></i>Download PDF
+                        <i class="fas fa-file-word mr-2"></i>Download DOCX
                     </a>
                 @endif
             </div>

@@ -18,12 +18,14 @@
         }
         #sidebar {
             width: 16rem;
+            transition: width 0.3s ease;
         }
         #sidebar.sidebar-collapsed {
-            width: 4rem !important;
+            width: 4rem;
         }
         #sidebar.sidebar-collapsed .sidebar-text,
         #sidebar.sidebar-collapsed .section-title {
+            opacity: 0;
             display: none;
         }
         #sidebar.sidebar-collapsed .sidebar-link {
@@ -31,24 +33,30 @@
             padding-left: 1rem;
             padding-right: 1rem;
         }
+        #sidebar:not(.sidebar-collapsed) .sidebar-text,
+        #sidebar:not(.sidebar-collapsed) .section-title {
+            opacity: 1;
+            display: inline;
+        }
         #main-content {
             margin-left: 16rem;
+            transition: margin-left 0.3s ease;
         }
         #main-content.content-expanded {
-            margin-left: 4rem !important;
+            margin-left: 4rem;
         }
         @media (max-width: 1024px) {
             #sidebar {
                 width: 16rem;
             }
             #sidebar.sidebar-collapsed {
-                width: 16rem !important;
+                width: 4rem;
             }
             #main-content {
                 margin-left: 0;
             }
             #main-content.content-expanded {
-                margin-left: 0 !important;
+                margin-left: 0;
             }
         }
     </style>
@@ -59,12 +67,6 @@
         <div class="px-4">
             <div class="flex justify-between items-center py-4">
                 <div class="flex items-center space-x-4">
-                    <button id="sidebar-toggle" class="lg:hidden text-white hover:text-blue-200">
-                        <i class="fas fa-bars text-xl"></i>
-                    </button>
-                    <button id="sidebar-collapse" class="hidden lg:block text-white hover:text-blue-200">
-                        <i class="fas fa-bars text-xl"></i>
-                    </button>
                     <a href="{{ route('dashboard') }}" class="text-xl font-bold">
                         <i class="fas fa-clipboard-check mr-2"></i>Inspection System
                     </a>
@@ -84,7 +86,7 @@
 
     <div class="flex pt-16">
         <!-- Sidebar -->
-        <aside id="sidebar" class="bg-blue-700 text-white min-h-screen fixed left-0 top-16 overflow-y-auto transition-all duration-300 transform lg:translate-x-0 -translate-x-full z-40">
+        <aside id="sidebar" class="bg-blue-700 text-white min-h-screen fixed left-0 top-16 overflow-y-auto transition-all duration-300 z-40 sidebar-collapsed">
             <div class="p-4">
                 <div class="mb-6 pb-4 border-b border-blue-600">
                     <div class="flex items-center space-x-3">
@@ -115,39 +117,39 @@
                         <span class="ml-3 sidebar-text">All Inspections</span>
                     </a>
 
-                    @if(Auth::user()->isInspector())
-                        <a href="{{ route('inspections.create') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('inspections.create') ? 'active' : '' }}" title="New Inspection">
-                            <i class="fas fa-plus-circle w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">New Inspection</span>
-                        </a>
-
-                        <a href="{{ route('inspections.index') }}?status=draft" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="My Drafts">
-                            <i class="fas fa-edit w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">My Drafts</span>
-                        </a>
-
-                        <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Pending Review">
-                            <i class="fas fa-clock w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Pending Review</span>
-                        </a>
-                    @endif
-
                     @if(Auth::user()->isManager())
-                        <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Pending Approval">
-                            <i class="fas fa-tasks w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Pending Approval</span>
+                        <a href="{{ route('inspections.create') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('inspections.create') ? 'active' : '' }}" title="Create Inspection">
+                            <i class="fas fa-plus-circle w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Create Inspection</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=rejected" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Rejected">
-                            <i class="fas fa-times-circle w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Rejected</span>
+                        <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Pending Completion">
+                            <i class="fas fa-clock w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Pending Completion</span>
+                        </a>
+
+                        <a href="{{ route('inspections.index') }}?status=completed" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Completed">
+                            <i class="fas fa-check-circle w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Completed</span>
                         </a>
                     @endif
 
-                    <a href="{{ route('inspections.index') }}?status=approved" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Approved">
-                        <i class="fas fa-check-circle w-6 text-center"></i>
-                        <span class="ml-3 sidebar-text">Approved</span>
-                    </a>
+                    @if(Auth::user()->isInspector())
+                        <a href="{{ route('inspections.index') }}?assigned=me" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Assigned to Me">
+                            <i class="fas fa-user-check w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Assigned to Me</span>
+                        </a>
+
+                        <a href="{{ route('inspections.index') }}?status=in_progress" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="In Progress">
+                            <i class="fas fa-tasks w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">In Progress</span>
+                        </a>
+
+                        <a href="{{ route('inspections.index') }}?status=completed" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Completed">
+                            <i class="fas fa-check-circle w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Completed</span>
+                        </a>
+                    @endif
 
                     <!-- Reports Section -->
                     <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
@@ -165,24 +167,19 @@
                             Management
                         </div>
 
-                        <a href="#" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Analytics">
-                            <i class="fas fa-chart-bar w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Analytics</span>
-                        </a>
-
-                        <a href="#" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Plants">
+                        <a href="{{ route('plants.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('plants.*') ? 'active' : '' }}" title="Plants">
                             <i class="fas fa-industry w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">Plants</span>
                         </a>
 
-                        <a href="#" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Equipment">
+                        <a href="{{ route('equipment.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('equipment.*') ? 'active' : '' }}" title="Equipment">
                             <i class="fas fa-cogs w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">Equipment</span>
                         </a>
 
-                        <a href="#" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Inspectors">
-                            <i class="fas fa-users w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Inspectors</span>
+                        <a href="{{ route('recommendations.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('recommendations.*') ? 'active' : '' }}" title="Recommendations">
+                            <i class="fas fa-lightbulb w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Recommendations</span>
                         </a>
                     @endif
 
@@ -192,14 +189,9 @@
                             Tools
                         </div>
 
-                        <a href="#" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Photo Upload">
-                            <i class="fas fa-camera w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Photo Upload</span>
-                        </a>
-
-                        <a href="#" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Finding Library">
-                            <i class="fas fa-search w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Finding Library</span>
+                        <a href="{{ route('recommendations.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('recommendations.*') ? 'active' : '' }}" title="Recommendations">
+                            <i class="fas fa-lightbulb w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Recommendations</span>
                         </a>
                     @endif
 
@@ -208,17 +200,10 @@
                         Settings
                     </div>
 
-                    <a href="#" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="Profile">
+                    <a href="{{ route('profile.edit') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('profile.*') ? 'active' : '' }}" title="Profile">
                         <i class="fas fa-user-cog w-6 text-center"></i>
                         <span class="ml-3 sidebar-text">Profile</span>
                     </a>
-
-                    @if(Auth::user()->isManager())
-                        <a href="#" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1" title="System Settings">
-                            <i class="fas fa-cog w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">System Settings</span>
-                        </a>
-                    @endif
                 </nav>
             </div>
         </aside>
@@ -241,43 +226,26 @@
         </main>
     </div>
 
-    <!-- Sidebar Toggle Script -->
+    <!-- Sidebar Hover Script -->
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const sidebar = document.getElementById('sidebar');
-            const toggleBtn = document.getElementById('sidebar-toggle');
-            const collapseBtn = document.getElementById('sidebar-collapse');
             const mainContent = document.getElementById('main-content');
             
-            // Mobile toggle (show/hide sidebar)
-            toggleBtn?.addEventListener('click', function() {
-                sidebar.classList.toggle('-translate-x-full');
+            // Start with sidebar collapsed and content expanded
+            sidebar.classList.add('sidebar-collapsed');
+            mainContent.classList.add('content-expanded');
+
+            // Expand sidebar on mouse enter
+            sidebar?.addEventListener('mouseenter', function() {
+                sidebar.classList.remove('sidebar-collapsed');
+                mainContent.classList.remove('content-expanded');
             });
 
-            // Desktop collapse (expand/collapse sidebar)
-            collapseBtn?.addEventListener('click', function() {
-                sidebar.classList.toggle('sidebar-collapsed');
-                mainContent.classList.toggle('content-expanded');
-                
-                // Save state to localStorage
-                const isCollapsed = sidebar.classList.contains('sidebar-collapsed');
-                localStorage.setItem('sidebarCollapsed', isCollapsed);
-            });
-
-            // Restore sidebar state from localStorage
-            const savedState = localStorage.getItem('sidebarCollapsed');
-            if (savedState === 'true' && window.innerWidth >= 1024) {
+            // Collapse sidebar on mouse leave
+            sidebar?.addEventListener('mouseleave', function() {
                 sidebar.classList.add('sidebar-collapsed');
                 mainContent.classList.add('content-expanded');
-            }
-
-            // Close sidebar when clicking outside on mobile
-            document.addEventListener('click', function(event) {
-                if (window.innerWidth < 1024) {
-                    if (!sidebar.contains(event.target) && !toggleBtn.contains(event.target)) {
-                        sidebar.classList.add('-translate-x-full');
-                    }
-                }
             });
         });
     </script>

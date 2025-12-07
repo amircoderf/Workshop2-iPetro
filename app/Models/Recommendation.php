@@ -6,7 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 
 class Recommendation extends Model
 {
-    protected $fillable = ['description', 'is_predefined', 'is_active'];
+    protected $fillable = [
+        'code', 'description', 'priority',
+        'is_predefined', 'is_active' // Keep existing fields
+    ];
 
     protected function casts(): array
     {

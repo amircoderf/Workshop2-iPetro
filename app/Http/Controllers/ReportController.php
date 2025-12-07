@@ -237,7 +237,7 @@ private function getTemplate()
     }
 
     /**
-     * Preview DOCX in browser (if needed)
+     * Preview report with editable fields
      */
     public function preview(Inspection $inspection)
     {
@@ -249,6 +249,58 @@ private function getTemplate()
             'photos.photoReport.recommendation'
         ]);
 
-        return view('reports.inspection-preview', compact('inspection'));
+        // Get grouped photos
+        $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
+
+        return view('reports.preview', compact('inspection', 'groupedPhotos'));
+    }
+
+    /**
+     * Update findings and recommendations from preview
+     */
+    public function updateFromPreview(Request $request, Inspection $inspection)
+    {
+        $validated = $request->validate([
+            'findings' => 'nullable|array',
+            'findings.*' => 'nullable|string',
+            'recommendations' => 'nullable|array',
+            'recommendations.*' => 'nullable|string',
+        ]);
+
+        // Update findings
+        if (isset($validated['findings'])) {
+            foreach ($validated['findings'] as $photoId => $findingText) {
+                $photo = Photo::findOrFail($photoId);
+                if ($photo->inspection_id !== $inspection->id) {
+                    continue; // Security check
+                }
+                
+                if ($photo->photoReport) {
+                    $photo->photoReport->update([
+                        'custom_finding' => $findingText
+                    ]);
+                }
+            }
+        }
+
+        // Update recommendations
+        if (isset($validated['recommendations'])) {
+            foreach ($validated['recommendations'] as $photoId => $recommendationText) {
+                $photo = Photo::findOrFail($photoId);
+                if ($photo->inspection_id !== $inspection->id) {
+                    continue; // Security check
+                }
+                
+                if ($photo->photoReport) {
+                    $photo->photoReport->update([
+                        'custom_recommendation' => $recommendationText
+                    ]);
+                }
+            }
+        }
+
+        return redirect()
+            ->route('inspections.report.preview', $inspection)
+            ->with('success', 'Report updated successfully');
     }
 }

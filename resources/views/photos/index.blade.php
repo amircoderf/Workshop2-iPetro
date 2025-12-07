@@ -155,13 +155,13 @@
     </div>
 
     <div class="mt-6 flex justify-end">
-        <a href="{{ route('inspections.preview', $inspection) }}" 
+        <a href="{{ route('inspections.report.preview', $inspection) }}" 
             class="bg-purple-600 text-white px-6 py-2 rounded hover:bg-purple-700 mr-2">
             <i class="fas fa-eye mr-2"></i>Preview Report
         </a>
         <a href="{{ route('inspections.generate', $inspection) }}" 
             class="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700">
-            <i class="fas fa-file-pdf mr-2"></i>Generate PDF Report
+            <i class="fas fa-file-word mr-2"></i>Generate DOCX Report
         </a>
     </div>
 </div>

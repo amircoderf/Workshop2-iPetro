@@ -25,11 +25,26 @@ Replace or add the following variables. **All 3 photos from a group appear in ON
 
 ### Example Table Structure in Word:
 
-Each row contains all 3 photos from one group with separate findings and recommendations cells:
+**Option 1: All photos in one row (simpler)**
 
 | Photo | Photo 1.1 | Photo 1.2 | Photo 1.3 | Findings | Recommendations |
 |-------|-----------|-----------|-----------|----------|-----------------|
 | ${photo_label#row} | ${photo1_number#row}<br>${photo1_image#row} | ${photo2_number#row}<br>${photo2_image#row} | ${photo3_number#row}<br>${photo3_image#row} | **FINDINGS:**<br>${findings#row} | **RECOMMENDATIONS:**<br>${recommendations#row} |
+
+**Option 2: 2x2 Grid Layout (photos 1.1 & 1.2 side-by-side, 1.3 below)**
+
+For this layout, create a nested table within the Photos cell:
+
+| Photo | Photos | Findings | Recommendations |
+|-------|--------|----------|-----------------|
+| ${photo_label#row} | **[Create 2x2 table here]**<br>Row 1: ${photo1_number#row} ${photo1_image#row} \| ${photo2_number#row} ${photo2_image#row}<br>Row 2: ${photo3_number#row} ${photo3_image#row} | **FINDINGS:**<br>${findings#row} | **RECOMMENDATIONS:**<br>${recommendations#row} |
+
+To create the 2x2 grid in Word:
+1. In the "Photos" cell, insert a 2x2 table
+2. Top-left cell: Put `${photo1_number#row}` and `${photo1_image#row}`
+3. Top-right cell: Put `${photo2_number#row}` and `${photo2_image#row}`
+4. Bottom-left cell: Put `${photo3_number#row}` and `${photo3_image#row}`
+5. Bottom-right cell: Leave empty or merge with bottom-left
 
 **Important**: 
 - Make sure the variable `${row}` exists in one of the cells (this is the anchor for cloning rows)

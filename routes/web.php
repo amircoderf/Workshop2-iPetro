@@ -1,8 +1,13 @@
 <?php
 // routes/web.php
+use App\Http\Controllers\EquipmentController;
+use App\Http\Controllers\FindingController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\PhotoReportController;
+use App\Http\Controllers\PlantController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RecommendationController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
@@ -38,17 +43,32 @@ Route::middleware(['auth'])->group(function () {
     Route::post('photo-reports/bulk-update', [PhotoReportController::class, 'bulkUpdate'])->name('photo-reports.bulk-update');
 
     // Reports
-    Route::middleware(['auth'])->group(function () {
     Route::prefix('inspections')->name('inspections.')->group(function () {
-        
-        // DOCX Report Routes
+        // Report Preview and Generation
+        Route::get('{inspection}/report/preview', [ReportController::class, 'preview'])
+            ->name('report.preview');
+        Route::put('{inspection}/report/update', [ReportController::class, 'updateFromPreview'])
+            ->name('report.update');
         Route::get('{inspection}/report/docx', [ReportController::class, 'generateDocx'])
             ->name('generate');
         Route::get('{inspection}/report/preview-docx', [ReportController::class, 'previewDocx'])
             ->name('preview');
-        
     });
-});
+
+    // Plants Management
+    Route::resource('plants', PlantController::class);
+    
+    // Equipment Management
+    Route::resource('equipment', EquipmentController::class);
+
+    // Finding Library
+    Route::resource('findings', FindingController::class);
+    Route::resource('recommendations', RecommendationController::class);
+
+    // Profile
+    Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
 });
 
 

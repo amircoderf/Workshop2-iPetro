@@ -10,22 +10,30 @@ use Illuminate\Support\Facades\Auth;
 
 class InspectionController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $user = Auth::user();
+        $query = Inspection::with(['inspector', 'manager', 'equipment.plant']);
         
         if ($user->isManager()) {
-            $inspections = Inspection::with(['inspector', 'equipment.plant'])
-                ->where('manager_id', $user->id)
-                ->orWhereNull('manager_id')
-                ->latest()
-                ->paginate(20);
+            // Managers see inspections they created
+            $query->where('manager_id', $user->id);
         } else {
-            $inspections = Inspection::with(['manager', 'equipment.plant'])
-                ->where('inspector_id', $user->id)
-                ->latest()
-                ->paginate(20);
+            // Inspectors see inspections assigned to them
+            $query->where('inspector_id', $user->id);
         }
+
+        // Filter by status if provided
+        if ($request->has('status')) {
+            $query->where('status', $request->status);
+        }
+
+        // Filter by assignment (for inspectors)
+        if ($request->has('assigned') && $request->assigned === 'me' && $user->isInspector()) {
+            $query->where('inspector_id', $user->id);
+        }
+        
+        $inspections = $query->latest()->paginate(20);
         
         return view('inspections.index', compact('inspections'));
     }
