@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Finding extends Model
 {
     protected $fillable = [
-        'code', 'description', 'severity',
+        'description', 'category',
         'is_predefined', 'is_active' // Keep existing fields
     ];
 

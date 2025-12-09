@@ -9,19 +9,13 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     @stack('styles')
     <style>
-        /* Smooth animations */
-        * {
-            transition: all 0.2s ease;
-        }
-        
         /* Sidebar styling */
         .sidebar-link {
             position: relative;
-            transition: all 0.3s ease;
+            transition: background-color 0.2s ease;
         }
         .sidebar-link:hover {
-            background-color: rgba(255, 255, 255, 0.15);
-            transform: translateX(4px);
+            background-color: rgba(255, 255, 255, 0.1);
         }
         .sidebar-link.active {
             background-color: rgba(255, 255, 255, 0.2);
@@ -74,26 +68,9 @@
             margin-left: 4rem;
         }
         
-        /* Button hover effects */
+        /* Button hover effects - minimal */
         button, .btn, a[class*="bg-"] {
-            transition: all 0.2s ease;
-        }
-        button:hover, .btn:hover, a[class*="bg-"]:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-        }
-        button:active, .btn:active, a[class*="bg-"]:active {
-            transform: translateY(0);
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-        }
-        
-        /* Card animations */
-        .card-hover {
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-        }
-        .card-hover:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+            transition: background-color 0.15s ease;
         }
         
         /* Loading animation */
@@ -119,14 +96,7 @@
             to { transform: rotate(360deg); }
         }
         
-        /* Fade in animation */
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .fade-in {
-            animation: fadeIn 0.5s ease;
-        }
+
         
         /* Tooltip */
         [data-tooltip] {
@@ -146,12 +116,11 @@
             white-space: nowrap;
             opacity: 0;
             pointer-events: none;
-            transition: opacity 0.3s, transform 0.3s;
+            transition: opacity 0.2s;
             z-index: 1000;
         }
         [data-tooltip]:hover::before {
             opacity: 1;
-            transform: translateX(-50%) translateY(-4px);
         }
         
         @media (max-width: 1024px) {
@@ -274,18 +243,6 @@
                             <i class="fas fa-times-circle w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">Rejected</span>
                         </a>
-                    @endif
-
-                    @if(!Auth::user()->isAdmin())
-                    <!-- Reports Section (Not for Admin) -->
-                    <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
-                        Reports
-                    </div>
-
-                    <a href="{{ route('photo-reports.bulk-edit') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('photo-reports.bulk-edit') ? 'active' : '' }}" title="Photo Reports">
-                        <i class="fas fa-images w-6 text-center"></i>
-                        <span class="ml-3 sidebar-text">Photo Reports</span>
-                    </a>
                     @endif
 
                     @endif
@@ -412,8 +369,8 @@
                 }
             });
 
-            // Auto-hide success/error messages after 5 seconds
-            const alerts = document.querySelectorAll('.bg-green-100, .bg-red-100, .bg-yellow-100');
+            // Auto-hide success/error messages after 5 seconds (only alert divs with borders, not status badges)
+            const alerts = document.querySelectorAll('.bg-green-100.border, .bg-red-100.border, .bg-yellow-100.border');
             alerts.forEach(alert => {
                 setTimeout(() => {
                     alert.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
@@ -494,6 +451,9 @@
         });
     </script>
 
+    <!-- jQuery (required for Select2 and other plugins) -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    
     @stack('scripts')
 </body>
 </html>

@@ -21,29 +21,26 @@
 
     @if($photo)
     <div class="flex items-start gap-6">
-        <div class="relative group flex-shrink-0">
-            <img src="{{ $photo->thumb_url }}" alt="Equipment photo" class="w-64 h-64 object-cover rounded-lg border border-gray-200">
-            <div class="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-50 transition-all rounded-lg flex items-center justify-center">
-                <div class="opacity-0 group-hover:opacity-100 transition-all flex gap-2">
-                    <a href="{{ $photo->url }}" target="_blank" class="bg-white text-gray-900 px-3 py-2 rounded text-sm hover:bg-gray-100">
-                        <i class="fas fa-eye mr-1"></i>View Full Size
-                    </a>
-                </div>
-            </div>
+        <div class="flex-shrink-0">
+            <a href="{{ $photo->url }}" target="_blank">
+                <img src="{{ $photo->thumb_url }}" alt="Equipment photo" class="w-64 h-64 object-cover rounded-lg border border-gray-200">
+            </a>
         </div>
         <div class="flex-grow">
+            @if(Auth::user()->isAdmin())
             <div class="flex gap-2">
-                <button type="button" onclick="openPhotoUploadModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+                <button type="button" onclick="openPhotoUploadModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">
                     <i class="fas fa-sync-alt mr-2"></i>Change Photo
                 </button>
                 <form action="{{ route('equipment.delete-photo', $photo) }}" method="POST" class="inline" onsubmit="return confirm('Remove equipment photo?');">
                     @csrf
                     @method('DELETE')
-                    <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm">
+                    <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm">
                         <i class="fas fa-trash mr-2"></i>Remove
                     </button>
                 </form>
             </div>
+            @endif
         </div>
     </div>
     @else
@@ -51,9 +48,11 @@
         <div class="inline-block p-8 bg-gray-50 rounded-lg">
             <i class="fas fa-camera text-6xl mb-4 text-gray-300"></i>
             <p class="text-gray-500 mb-4">No photo uploaded yet.</p>
-            <button type="button" onclick="openPhotoUploadModal()" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+            @if(Auth::user()->isAdmin())
+            <button type="button" onclick="openPhotoUploadModal()" class="px-6 py-2 bg-blue-600 text-white rounded-lg">
                 <i class="fas fa-camera mr-2"></i>Upload Photo
             </button>
+            @endif
         </div>
     </div>
     @endif
@@ -68,32 +67,74 @@
             </p>
         </div>
         <div class="flex gap-2">
-            <a href="{{ route('equipment.edit', $equipment) }}" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+            <a href="{{ route('equipment.edit', $equipment) }}" class="px-4 py-2 bg-blue-600 text-white rounded-lg">
                 <i class="fas fa-edit mr-2"></i>Edit
             </a>
             <form action="{{ route('equipment.destroy', $equipment) }}" method="POST" class="inline" onsubmit="return confirm('Are you sure?');">
                 @csrf
                 @method('DELETE')
-                <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">
+                <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg">
                     <i class="fas fa-trash mr-2"></i>Delete
                 </button>
             </form>
         </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-4 mb-6">
-        <div>
-            <h3 class="text-sm font-semibold text-gray-700">DOSH Reg No</h3>
-            <p class="text-gray-900">{{ $equipment->dosh_reg_no }}</p>
-        </div>
-        <div>
-            <h3 class="text-sm font-semibold text-gray-700">Plant</h3>
-            <p class="text-gray-900">{{ $equipment->plant->name }}</p>
+    <!-- Equipment Status Badge -->
+    <div class="mb-6">
+        <span class="px-4 py-2 text-sm font-semibold rounded-full
+            @if($equipment->status == 'active') bg-green-100 text-green-800
+            @elseif($equipment->status == 'standby') bg-yellow-100 text-yellow-800
+            @else bg-red-100 text-red-800
+            @endif">
+            <i class="fas fa-circle mr-1"></i>{{ ucfirst(str_replace('_', ' ', $equipment->status)) }}
+        </span>
+    </div>
+
+    <!-- Technical Specifications -->
+    <div class="mb-6">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4 border-b pb-2">Technical Specifications</h3>
+        <div class="grid grid-cols-2 gap-6">
+            <div>
+                <h4 class="text-sm font-semibold text-gray-700 mb-1">Equipment Type</h4>
+                @if($equipment->equipment_type)
+                    <span class="inline-block px-3 py-1 text-sm font-semibold rounded-full
+                        @if($equipment->equipment_type == 'Pressure Vessel') bg-purple-100 text-purple-800
+                        @elseif($equipment->equipment_type == 'Heat Exchanger') bg-orange-100 text-orange-800
+                        @elseif($equipment->equipment_type == 'Storage Tank') bg-blue-100 text-blue-800
+                        @elseif($equipment->equipment_type == 'Boiler') bg-red-100 text-red-800
+                        @else bg-gray-100 text-gray-800
+                        @endif\">
+                        {{ $equipment->equipment_type }}
+                    </span>
+                @else
+                    <p class="text-gray-400">Not specified</p>
+                @endif
+            </div>
+            <div>
+                <h4 class="text-sm font-semibold text-gray-700 mb-1">DOSH Reg No</h4>
+                <p class="text-gray-900">{{ $equipment->dosh_reg_no }}</p>
+            </div>
+            <div>
+                <h4 class="text-sm font-semibold text-gray-700 mb-1">Manufacturer</h4>
+                <p class="text-gray-900">{{ $equipment->manufacturer ?? 'Not specified' }}</p>
+            </div>
+            <div>
+                <h4 class="text-sm font-semibold text-gray-700 mb-1">Serial Number</h4>
+                <p class="text-gray-900">{{ $equipment->serial_number ?? 'Not specified' }}</p>
+            </div>
+            <div>
+                <h4 class="text-sm font-semibold text-gray-700 mb-1">Plant Location</h4>
+                <p class="text-gray-900">{{ $equipment->plant->name }}</p>
+                @if($equipment->plant->location)
+                    <p class="text-sm text-gray-500">{{ $equipment->plant->location }}</p>
+                @endif
+            </div>
         </div>
     </div>
 
     <div class="mb-6">
-        <h3 class="text-sm font-semibold text-gray-700 mb-2">Description</h3>
+        <h3 class="text-lg font-semibold text-gray-900 mb-2 border-b pb-2">Description</h3>
         <p class="text-gray-600">{{ $equipment->description }}</p>
     </div>
 </div>
@@ -104,7 +145,7 @@
         <div class="p-6">
             <div class="flex justify-between items-center mb-4">
                 <h3 class="text-xl font-bold text-gray-900">{{ $equipment->photos->count() > 0 ? 'Change' : 'Upload' }} Equipment Photo</h3>
-                <button type="button" onclick="closePhotoUploadModal()" class="text-gray-500 hover:text-gray-700">
+                <button type="button" onclick="closePhotoUploadModal()" class="text-gray-500">
                     <i class="fas fa-times text-2xl"></i>
                 </button>
             </div>
@@ -119,11 +160,11 @@
                     <p class="text-xs text-gray-500 mt-1">Max size: 5MB. Formats: JPEG, PNG, JPG</p>
                 </div>
 
-                <div class="flex justify-end gap-3 mt-6">
-                    <button type="button" onclick="closePhotoUploadModal()" 
-                        class="px-6 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-                        <i class="fas fa-upload mr-2"></i>Upload
+                <div class="flex justify-end gap-2 mt-6">
+                    <button type="button" onclick="closePhotoUploadModal()"
+                        class="px-6 py-2 bg-gray-500 text-white rounded-lg">Cancel</button>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg">
+                        <i class="fas fa-upload mr-2"></i>Upload Photo
                     </button>
                 </div>
             </form>
@@ -154,7 +195,7 @@ document.getElementById('photoUploadModal')?.addEventListener('click', function(
         @if($equipment->inspections->count() > 0)
         <div class="space-y-2">
             @foreach($equipment->inspections->take(10) as $inspection)
-            <a href="{{ route('inspections.show', $inspection) }}" class="block p-3 bg-gray-50 rounded-lg hover:bg-gray-100">
+            <a href="{{ route('inspections.show', $inspection) }}" class="block p-3 bg-gray-50 rounded-lg">
                 <div class="flex justify-between items-center">
                     <span class="font-medium">{{ $inspection->report_no }}</span>
                     <span class="text-sm text-gray-500">{{ $inspection->report_date ? $inspection->report_date->format('d M Y') : 'N/A' }}</span>

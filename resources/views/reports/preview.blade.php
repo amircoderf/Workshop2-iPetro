@@ -27,12 +27,12 @@
             </div>
             <div class="flex gap-3">
                 <a href="{{ route('photos.index', $inspection) }}" 
-                   class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition">
+                   class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
                     <i class="fas fa-arrow-left mr-2"></i>Back to Photos
                 </a>
                 <form action="{{ route('inspections.generate', $inspection) }}" method="GET" class="inline">
                     <button type="submit" 
-                            class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
+                            class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
                         <i class="fas fa-file-word mr-2"></i>Generate DOCX
                     </button>
                 </form>
@@ -195,17 +195,17 @@
             <!-- Action Buttons -->
             <div class="flex justify-between items-center mt-6">
                 <a href="{{ route('photos.index', $inspection) }}" 
-                   class="px-6 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition">
+                   class="px-6 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
                     <i class="fas fa-arrow-left mr-2"></i>Back to Photos
                 </a>
                 <div class="flex gap-3">
                     <button type="submit" 
-                            class="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition">
+                            class="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
                         <i class="fas fa-save mr-2"></i>Save Changes
                     </button>
                     <button type="button"
                             onclick="document.getElementById('reportForm').submit(); setTimeout(() => window.location.href = '{{ route('inspections.generate', $inspection) }}', 500);"
-                            class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
+                            class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
                         <i class="fas fa-file-word mr-2"></i>Save & Generate DOCX
                     </button>
                 </div>

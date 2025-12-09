@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Plant extends Model
 {
-    protected $fillable = ['name', 'location', 'description'];
+    protected $fillable = ['name', 'location', 'address', 'description'];
 
     public function equipment()
     {

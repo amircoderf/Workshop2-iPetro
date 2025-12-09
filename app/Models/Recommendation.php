@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Recommendation extends Model
 {
     protected $fillable = [
-        'code', 'description', 'priority',
+        'description',
         'is_predefined', 'is_active' // Keep existing fields
     ];
 

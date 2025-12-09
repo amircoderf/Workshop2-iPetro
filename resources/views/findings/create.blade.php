@@ -16,15 +16,6 @@
         @csrf
         
         <div class="mb-4">
-            <label for="code" class="block text-sm font-semibold text-gray-700 mb-2">Finding Code *</label>
-            <input type="text" name="code" id="code" value="{{ old('code') }}" 
-                   class="w-full px-3 py-2 border border-gray-300 rounded-lg @error('code') border-red-500 @enderror" required>
-            @error('code')
-            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-            @enderror
-        </div>
-
-        <div class="mb-4">
             <label for="description" class="block text-sm font-semibold text-gray-700 mb-2">Description *</label>
             <textarea name="description" id="description" rows="4" 
                       class="w-full px-3 py-2 border border-gray-300 rounded-lg @error('description') border-red-500 @enderror" required>{{ old('description') }}</textarea>
@@ -34,14 +25,15 @@
         </div>
 
         <div class="mb-6">
-            <label for="severity" class="block text-sm font-semibold text-gray-700 mb-2">Severity</label>
-            <select name="severity" id="severity" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
-                <option value="">Select Severity</option>
-                <option value="low" {{ old('severity') === 'low' ? 'selected' : '' }}>Low</option>
-                <option value="medium" {{ old('severity') === 'medium' ? 'selected' : '' }}>Medium</option>
-                <option value="high" {{ old('severity') === 'high' ? 'selected' : '' }}>High</option>
-                <option value="critical" {{ old('severity') === 'critical' ? 'selected' : '' }}>Critical</option>
+            <label for="category" class="block text-sm font-semibold text-gray-700 mb-2">Category *</label>
+            <select name="category" id="category" class="w-full px-3 py-2 border border-gray-300 rounded-lg @error('category') border-red-500 @enderror" required>
+                <option value="">Select Category</option>
+                <option value="internal" {{ old('category') === 'internal' ? 'selected' : '' }}>Internal</option>
+                <option value="external" {{ old('category') === 'external' ? 'selected' : '' }}>External</option>
             </select>
+            @error('category')
+            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+            @enderror
         </div>
 
         <div class="flex justify-end gap-3">

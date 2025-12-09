@@ -7,9 +7,16 @@ use Illuminate\Http\Request;
 
 class RecommendationController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $recommendations = Recommendation::latest()->get();
+        $query = Recommendation::query();
+        
+        // Search by description
+        if ($request->filled('search')) {
+            $query->where('description', 'like', '%' . $request->search . '%');
+        }
+        
+        $recommendations = $query->latest()->paginate(15)->withQueryString();
         return view('recommendations.index', compact('recommendations'));
     }
 
@@ -21,9 +28,7 @@ class RecommendationController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:recommendations',
             'description' => 'required|string',
-            'priority' => 'nullable|in:low,medium,high',
         ]);
 
         Recommendation::create($validated);
@@ -45,9 +50,7 @@ class RecommendationController extends Controller
     public function update(Request $request, Recommendation $recommendation)
     {
         $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:recommendations,code,' . $recommendation->id,
             'description' => 'required|string',
-            'priority' => 'nullable|in:low,medium,high',
         ]);
 
         $recommendation->update($validated);
@@ -68,5 +71,83 @@ class RecommendationController extends Controller
 
         return redirect()->route('recommendations.index')
             ->with('success', 'Recommendation deleted successfully');
+    }
+
+    public function downloadCsvTemplate()
+    {
+        $filename = 'recommendations_template.csv';
+        $headers = [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ];
+
+        $callback = function() {
+            $file = fopen('php://output', 'w');
+            
+            // Header row
+            fputcsv($file, ['Description']);
+            
+            // Sample data rows
+            fputcsv($file, ['Repair or replace corroded section within 6 months']);
+            fputcsv($file, ['Apply protective coating to external surface']);
+            fputcsv($file, ['Monitor thickness measurements every 3 months']);
+            fputcsv($file, ['Conduct ultrasonic testing on affected area']);
+            
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    public function importCsv(Request $request)
+    {
+        $request->validate([
+            'csv_file' => 'required|file|mimes:csv,txt|max:2048',
+        ]);
+
+        try {
+            $file = $request->file('csv_file');
+            $handle = fopen($file->getRealPath(), 'r');
+            
+            // Skip header row
+            $header = fgetcsv($handle);
+            
+            $imported = 0;
+            $errors = [];
+            $row = 1;
+            
+            while (($data = fgetcsv($handle)) !== false) {
+                $row++;
+                
+                if (count($data) < 1 || empty(trim($data[0]))) {
+                    $errors[] = "Row {$row}: Description is required";
+                    continue;
+                }
+                
+                $description = trim($data[0]);
+                
+                // Create recommendation
+                Recommendation::create([
+                    'description' => $description,
+                ]);
+                
+                $imported++;
+            }
+            
+            fclose($handle);
+            
+            if ($imported > 0) {
+                $message = "{$imported} recommendation(s) imported successfully";
+                if (count($errors) > 0) {
+                    $message .= ". " . count($errors) . " row(s) had errors.";
+                }
+                return redirect()->route('recommendations.index')->with('success', $message);
+            } else {
+                return redirect()->route('recommendations.index')->with('error', 'No recommendations imported. ' . implode(' ', $errors));
+            }
+            
+        } catch (\Exception $e) {
+            return redirect()->route('recommendations.index')->with('error', 'Import failed: ' . $e->getMessage());
+        }
     }
 }

@@ -38,14 +38,15 @@
                     <div class="mb-4">
                         <label class="block text-gray-700 font-bold mb-2">Finding</label>
                         <select name="reports[{{ $index }}][finding_id]" 
-                            class="w-full border rounded px-3 py-2 mb-2 finding-select"
+                            class="w-full border rounded px-3 py-2 mb-2 finding-select select2-finding"
                             data-index="{{ $index }}"
                             onchange="toggleCustomField(this, 'finding')">
                             <option value="">Select a finding</option>
                             @foreach($findings as $finding)
                                 <option value="{{ $finding->id }}" 
+                                    data-category="{{ $finding->category }}"
                                     {{ old("reports.$index.finding_id", $photo->photoReport?->finding_id) == $finding->id ? 'selected' : '' }}>
-                                    {{ Str::limit($finding->description, 100) }}
+                                    [{{ ucfirst($finding->category) }}] {{ $finding->description }}
                                 </option>
                             @endforeach
                             <option value="custom">Other (Custom)</option>
@@ -59,14 +60,14 @@
                     <div class="mb-4">
                         <label class="block text-gray-700 font-bold mb-2">Recommendation</label>
                         <select name="reports[{{ $index }}][recommendation_id]" 
-                            class="w-full border rounded px-3 py-2 mb-2 recommendation-select"
+                            class="w-full border rounded px-3 py-2 mb-2 recommendation-select select2-recommendation"
                             data-index="{{ $index }}"
                             onchange="toggleCustomField(this, 'recommendation')">
                             <option value="">Select a recommendation</option>
                             @foreach($recommendations as $recommendation)
                                 <option value="{{ $recommendation->id }}"
                                     {{ old("reports.$index.recommendation_id", $photo->photoReport?->recommendation_id) == $recommendation->id ? 'selected' : '' }}>
-                                    {{ Str::limit($recommendation->description, 100) }}
+                                    {{ $recommendation->description }}
                                 </option>
                             @endforeach
                             <option value="custom">Other (Custom)</option>
@@ -93,7 +94,29 @@
     </form>
 </div>
 
+@push('styles')
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<style>
+.select2-container--default .select2-selection--single {
+    height: 42px;
+    border: 1px solid #d1d5db;
+    border-radius: 0.375rem;
+}
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    line-height: 42px;
+    padding-left: 12px;
+}
+.select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 40px;
+}
+.select2-container {
+    width: 100% !important;
+}
+</style>
+@endpush
+
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 function toggleCustomField(select, type) {
     const index = select.dataset.index;
@@ -103,6 +126,58 @@ function toggleCustomField(select, type) {
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
+    // Initialize Select2 for findings with search
+    $('.select2-finding').select2({
+        placeholder: 'Search and select a finding...',
+        allowClear: true,
+        width: '100%',
+        matcher: function(params, data) {
+            // If there are no search terms, return all data
+            if ($.trim(params.term) === '') {
+                return data;
+            }
+            
+            // Skip if no text
+            if (typeof data.text === 'undefined') {
+                return null;
+            }
+            
+            // Search in text
+            if (data.text.toLowerCase().indexOf(params.term.toLowerCase()) > -1) {
+                return data;
+            }
+            
+            return null;
+        }
+    }).on('change', function() {
+        toggleCustomField(this, 'finding');
+    });
+    
+    // Initialize Select2 for recommendations with search
+    $('.select2-recommendation').select2({
+        placeholder: 'Search and select a recommendation...',
+        allowClear: true,
+        width: '100%',
+        matcher: function(params, data) {
+            if ($.trim(params.term) === '') {
+                return data;
+            }
+            
+            if (typeof data.text === 'undefined') {
+                return null;
+            }
+            
+            if (data.text.toLowerCase().indexOf(params.term.toLowerCase()) > -1) {
+                return data;
+            }
+            
+            return null;
+        }
+    }).on('change', function() {
+        toggleCustomField(this, 'recommendation');
+    });
+    
+    // Initialize custom field visibility
     document.querySelectorAll('.finding-select').forEach(select => {
         toggleCustomField(select, 'finding');
     });

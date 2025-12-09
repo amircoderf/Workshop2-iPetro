@@ -12,6 +12,12 @@ class PhotoReportController extends Controller
 {
     public function edit(Photo $photo)
     {
+        // Check if inspection is approved
+        if ($photo->inspection->status === 'approved') {
+            return redirect()->route('photos.index', $photo->inspection)
+                ->with('error', 'Cannot edit reports for approved inspections. Manager must revert to pending first.');
+        }
+
         $findings = Finding::where('is_active', true)->get();
         $recommendations = Recommendation::where('is_active', true)->get();
         // Load the relationship to prevent N+1 issues or null errors in view
@@ -23,6 +29,11 @@ class PhotoReportController extends Controller
 
     public function update(Request $request, Photo $photo)
     {
+        // Check if inspection is approved
+        if ($photo->inspection->status === 'approved') {
+            return back()->with('error', 'Cannot edit reports for approved inspections. Manager must revert to pending first.');
+        }
+
         $validated = $request->validate([
             'caption' => 'nullable|string|max:255',
             'finding_id' => 'nullable|exists:findings,id', // Assumes NULL is sent if "Custom" is selected
@@ -80,8 +91,18 @@ class PhotoReportController extends Controller
         }
 
         $photos = Photo::whereIn('id', $photoIds)
-            ->with('photoReport')
+            ->with('photoReport', 'inspection')
             ->get();
+
+        // Check if any photo belongs to an approved inspection
+        $approvedInspection = $photos->first(function($photo) {
+            return $photo->inspection->status === 'approved';
+        });
+
+        if ($approvedInspection) {
+            return redirect()->route('photos.index', $approvedInspection->inspection)
+                ->with('error', 'Cannot edit reports for approved inspections. Manager must revert to pending first.');
+        }
 
         $findings = Finding::where('is_active', true)->get();
         $recommendations = Recommendation::where('is_active', true)->get();
@@ -95,6 +116,17 @@ class PhotoReportController extends Controller
             'reports' => 'required|array',
             'reports.*.photo_id' => 'required|exists:photos,id',
         ]);
+
+        // Check if any photo belongs to an approved inspection
+        $photoIds = collect($request->reports)->pluck('photo_id');
+        $photos = Photo::whereIn('id', $photoIds)->with('inspection')->get();
+        $approvedPhoto = $photos->first(function($photo) {
+            return $photo->inspection->status === 'approved';
+        });
+
+        if ($approvedPhoto) {
+            return back()->with('error', 'Cannot edit reports for approved inspections. Manager must revert to pending first.');
+        }
 
         foreach ($request->reports as $reportData) {
             $photo = Photo::find($reportData['photo_id']);

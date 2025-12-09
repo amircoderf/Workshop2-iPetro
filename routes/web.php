@@ -24,18 +24,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', function () {
         $data = [];
         
-        if (Auth::user()->isAdmin()) {
-            $data = [
-                'totalUsers' => \App\Models\User::count(),
-                'totalAdmins' => \App\Models\User::where('role', 'admin')->count(),
-                'totalManagers' => \App\Models\User::where('role', 'manager')->count(),
-                'totalInspectors' => \App\Models\User::where('role', 'inspector')->count(),
-                'totalPlants' => \App\Models\Plant::count(),
-                'totalEquipment' => \App\Models\Equipment::count(),
-                'totalFindings' => \App\Models\Finding::count(),
-                'totalRecommendations' => \App\Models\Recommendation::count(),
-            ];
-        }
+        // Admin doesn't need specific data for dashboard
+        // Quick actions are static links in the view
         
         return view('dashboard', $data);
     })->name('dashboard');
@@ -87,10 +77,14 @@ Route::middleware(['auth'])->group(function () {
         // Finding & Recommendation Library Management
         Route::get('findings/export/json', [FindingController::class, 'export'])->name('findings.export');
         Route::post('findings/import/json', [FindingController::class, 'import'])->name('findings.import');
+        Route::get('findings/download-csv-template', [FindingController::class, 'downloadCsvTemplate'])->name('findings.download-csv-template');
+        Route::post('findings/import-csv', [FindingController::class, 'importCsv'])->name('findings.import-csv');
         Route::resource('findings', FindingController::class)->except(['index']);
         
         Route::get('recommendations/export/json', [RecommendationController::class, 'export'])->name('recommendations.export');
         Route::post('recommendations/import/json', [RecommendationController::class, 'import'])->name('recommendations.import');
+        Route::get('recommendations/download-csv-template', [RecommendationController::class, 'downloadCsvTemplate'])->name('recommendations.download-csv-template');
+        Route::post('recommendations/import-csv', [RecommendationController::class, 'importCsv'])->name('recommendations.import-csv');
         Route::resource('recommendations', RecommendationController::class)->except(['index']);
     });
 

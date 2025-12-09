@@ -8,7 +8,8 @@ class Equipment extends Model
 {
     protected $table = 'equipment';
     protected $fillable = [
-        'tag_no', 'description', 'dosh_reg_no', 'plant_id'
+        'tag_no', 'description', 'equipment_type', 'manufacturer', 
+        'serial_number', 'status', 'dosh_reg_no', 'plant_id'
     ];
 
     public function plant()

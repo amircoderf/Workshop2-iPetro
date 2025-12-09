@@ -4,8 +4,8 @@
 
 @section('content')
 <div class="mb-6">
-    <a href="{{ route('inspections.index') }}" class="text-blue-600 hover:text-blue-800">
-        <i class="fas fa-arrow-left mr-2"></i>Back to Inspections
+    <a href="javascript:history.back()" class="text-blue-600 hover:text-blue-800">
+        <i class="fas fa-arrow-left mr-2"></i>Back
     </a>
 </div>
 
@@ -21,6 +21,20 @@
                 @endif">
                 {{ ucfirst($inspection->status) }}
             </span>
+            
+            @if($inspection->status === 'approved' && Auth::user()->isManager())
+            <div class="mt-3">
+                <form method="POST" action="{{ route('inspections.update', $inspection) }}" class="inline">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="status" value="pending">
+                    <button type="submit" class="px-4 py-2 bg-yellow-600 text-white rounded hover:bg-yellow-700 text-sm"
+                            onclick="return confirm('Revert this inspection to pending status? This will allow editing again.')">
+                        <i class="fas fa-undo mr-1"></i>Revert to Pending
+                    </button>
+                </form>
+            </div>
+            @endif
         </div>
         <div class="text-right">
             <div class="space-x-2">

@@ -21,6 +21,11 @@ class PhotoController extends Controller
 
     public function upload(Request $request, Inspection $inspection)
     {
+        // Check if inspection is approved
+        if ($inspection->status === 'approved') {
+            return back()->with('error', 'Cannot upload photos to approved inspections. Manager must revert to pending first.');
+        }
+
         $request->validate([
             'photos' => 'required|array|max:3', // Max 3 photos per group
             'photos.*' => 'image|mimes:jpeg,png,jpg|max:10240',
@@ -61,7 +66,10 @@ class PhotoController extends Controller
 
                 $position = $startPosition;
                 foreach ($request->file('photos') as $file) {
-                    $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                    // Use report_no and photo group/position for filename
+                    $sanitizedReportNo = preg_replace('/[^a-zA-Z0-9_-]/', '_', $inspection->report_no);
+                    $extension = $file->getClientOriginalExtension();
+                    $filename = $sanitizedReportNo . '_G' . $photoGroup . '_P' . $position . '_' . date('Ymd_His') . '.' . $extension;
                     $path = $file->storeAs('inspections/' . $inspection->id, $filename, 'public');
 
                     // Create thumbnail
@@ -97,6 +105,11 @@ class PhotoController extends Controller
 
     public function destroy(Photo $photo)
     {
+        // Check if inspection is approved
+        if ($photo->inspection->status === 'approved') {
+            return back()->with('error', 'Cannot delete photos from approved inspections. Manager must revert to pending first.');
+        }
+
         Storage::disk('public')->delete($photo->path);
         Storage::disk('public')->delete(dirname($photo->path) . '/thumb_' . $photo->filename);
         

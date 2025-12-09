@@ -28,6 +28,33 @@
 </div>
 @endif
 
+<!-- Search and Filter -->
+<div class="bg-white rounded-lg shadow-md p-4 mb-6">
+    <form method="GET" action="{{ route('users.index') }}" class="flex gap-3">
+        <div class="flex-1">
+            <input type="text" name="search" value="{{ request('search') }}" 
+                   placeholder="Search by name or email..." 
+                   class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+            <select name="role" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                <option value="">All Roles</option>
+                <option value="admin" {{ request('role') == 'admin' ? 'selected' : '' }}>Admin</option>
+                <option value="manager" {{ request('role') == 'manager' ? 'selected' : '' }}>Manager</option>
+                <option value="inspector" {{ request('role') == 'inspector' ? 'selected' : '' }}>Inspector</option>
+            </select>
+        </div>
+        <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+            <i class="fas fa-search mr-2"></i>Search
+        </button>
+        @if(request('search') || request('role'))
+        <a href="{{ route('users.index') }}" class="px-6 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
+            <i class="fas fa-times mr-2"></i>Clear
+        </a>
+        @endif
+    </form>
+</div>
+
 <!-- Statistics -->
 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
     <div class="bg-purple-50 p-4 rounded-lg">
@@ -116,13 +143,20 @@
             </tr>
             @empty
             <tr>
-                <td colspan="6" class="px-6 py-4 text-center text-gray-500">
-                    <i class="fas fa-users text-4xl mb-2 text-gray-300"></i>
-                    <p>No users found.</p>
+                <td colspan="6" class="px-6 py-12 text-center text-gray-500">
+                    <i class="fas fa-users text-4xl mb-4"></i>
+                    <p>No users found</p>
                 </td>
             </tr>
             @endforelse
         </tbody>
     </table>
 </div>
+
+<!-- Pagination -->
+@if($users->hasPages())
+<div class="mt-6">
+    {{ $users->links() }}
+</div>
+@endif
 @endsection

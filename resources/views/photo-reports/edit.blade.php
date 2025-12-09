@@ -41,13 +41,14 @@
             <div class="mb-4">
                 <label class="block text-gray-700 font-bold mb-2">Finding</label>
                 <select name="finding_id" id="finding_select" 
-                    class="w-full border rounded px-3 py-2 mb-2"
+                    class="w-full border rounded px-3 py-2 mb-2 select2-finding"
                     onchange="toggleCustomFinding()">
                     <option value="">Select a finding</option>
                     @foreach($findings as $finding)
                         <option value="{{ $finding->id }}" 
+                            data-category="{{ $finding->category }}"
                             {{ old('finding_id', $photoReport?->finding_id) == $finding->id ? 'selected' : '' }}>
-                            {{ Str::limit($finding->description, 80) }}
+                            [{{ ucfirst($finding->category) }}] {{ $finding->description }}
                         </option>
                     @endforeach
                     <option value="custom" {{ old('finding_id') === 'custom' || (!$photoReport?->finding_id && $photoReport?->custom_finding) ? 'selected' : '' }}>
@@ -66,13 +67,13 @@
             <div class="mb-6">
                 <label class="block text-gray-700 font-bold mb-2">Recommendation</label>
                 <select name="recommendation_id" id="recommendation_select" 
-                    class="w-full border rounded px-3 py-2 mb-2"
+                    class="w-full border rounded px-3 py-2 mb-2 select2-recommendation"
                     onchange="toggleCustomRecommendation()">
                     <option value="">Select a recommendation</option>
                     @foreach($recommendations as $recommendation)
                         <option value="{{ $recommendation->id }}"
                             {{ old('recommendation_id', $photoReport?->recommendation_id) == $recommendation->id ? 'selected' : '' }}>
-                            {{ Str::limit($recommendation->description, 80) }}
+                            {{ $recommendation->description }}
                         </option>
                     @endforeach
                     <option value="custom" {{ old('recommendation_id') === 'custom' || (!$photoReport?->recommendation_id && $photoReport?->custom_recommendation) ? 'selected' : '' }}>
@@ -101,7 +102,29 @@
     </div>
 </div>
 
+@push('styles')
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<style>
+.select2-container--default .select2-selection--single {
+    height: 42px;
+    border: 1px solid #d1d5db;
+    border-radius: 0.375rem;
+}
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    line-height: 42px;
+    padding-left: 12px;
+}
+.select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 40px;
+}
+.select2-container {
+    width: 100% !important;
+}
+</style>
+@endpush
+
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 function toggleCustomFinding() {
     const select = document.getElementById('finding_select');
@@ -117,6 +140,24 @@ function toggleCustomRecommendation() {
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
+    // Initialize Select2 for findings
+    $('.select2-finding').select2({
+        placeholder: 'Search and select a finding...',
+        allowClear: true,
+        width: '100%'
+    }).on('change', function() {
+        toggleCustomFinding();
+    });
+    
+    // Initialize Select2 for recommendations
+    $('.select2-recommendation').select2({
+        placeholder: 'Search and select a recommendation...',
+        allowClear: true,
+        width: '100%'
+    }).on('change', function() {
+        toggleCustomRecommendation();
+    });
+    
     toggleCustomFinding();
     toggleCustomRecommendation();
 });

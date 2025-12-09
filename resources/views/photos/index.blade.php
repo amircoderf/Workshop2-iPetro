@@ -4,13 +4,25 @@
 
 @section('content')
 <div class="mb-6">
-    <a href="{{ route('inspections.show', $inspection) }}" class="text-blue-600 hover:text-blue-800">
-        <i class="fas fa-arrow-left mr-2"></i>Back to Inspection
+    <a href="javascript:history.back()" class="text-blue-600 hover:text-blue-800">
+        <i class="fas fa-arrow-left mr-2"></i>Back
     </a>
 </div>
 
 <div class="bg-white rounded-lg shadow p-6 mb-6">
-    <h2 class="text-2xl font-bold mb-4">{{ $inspection->report_no }}</h2>
+    <div class="flex justify-between items-center mb-4">
+        <h2 class="text-2xl font-bold">{{ $inspection->report_no }}</h2>
+        <div>
+            <span class="px-3 py-1 rounded text-sm font-semibold
+                @if($inspection->status === 'approved') bg-green-100 text-green-800
+                @elseif($inspection->status === 'rejected') bg-red-100 text-red-800
+                @elseif($inspection->status === 'pending') bg-yellow-100 text-yellow-800
+                @else bg-gray-100 text-gray-800
+                @endif">
+                {{ ucfirst($inspection->status) }}
+            </span>
+        </div>
+    </div>
     <div class="grid grid-cols-3 gap-4 text-sm">
         <div>
             <span class="font-semibold">Equipment:</span> {{ $inspection->equipment->tag_no }}
@@ -22,9 +34,33 @@
             <span class="font-semibold">Date:</span> {{ $inspection->report_date->format('d M Y') }}
         </div>
     </div>
+
+    @if($inspection->status === 'approved' && Auth::user()->isManager())
+    <div class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded">
+        <p class="text-sm text-yellow-800 mb-2">
+            <i class="fas fa-lock mr-1"></i>This inspection is approved. Photos and reports cannot be edited.
+        </p>
+        <form method="POST" action="{{ route('inspections.update', $inspection) }}" class="inline">
+            @csrf
+            @method('PUT')
+            <input type="hidden" name="status" value="pending">
+            <button type="submit" class="px-4 py-2 bg-yellow-600 text-white rounded hover:bg-yellow-700 text-sm"
+                    onclick="return confirm('Revert this inspection to pending status? This will allow editing again.')">
+                <i class="fas fa-undo mr-1"></i>Revert to Pending
+            </button>
+        </form>
+    </div>
+    @elseif($inspection->status === 'approved')
+    <div class="mt-4 p-3 bg-blue-50 border border-blue-200 rounded">
+        <p class="text-sm text-blue-800">
+            <i class="fas fa-info-circle mr-1"></i>This inspection is approved. Contact manager to revert if changes are needed.
+        </p>
+    </div>
+    @endif
 </div>
 
 <!-- Upload Photos -->
+@if($inspection->status !== 'approved')
 <div class="bg-white rounded-lg shadow p-6 mb-6">
     <h3 class="text-xl font-bold mb-4">Upload Photos</h3>
     <form method="POST" action="{{ route('photos.upload', $inspection) }}" enctype="multipart/form-data" id="uploadForm">
@@ -72,12 +108,14 @@
         </button>
     </form>
 </div>
+@endif
 
 <!-- Photos Grid -->
 @if($groupedPhotos->count() > 0)
 <div class="bg-white rounded-lg shadow p-6">
     <div class="flex justify-between items-center mb-4">
         <h3 class="text-xl font-bold">Uploaded Photos ({{ $groupedPhotos->sum(function($group) { return $group->count(); }) }} photos in {{ $groupedPhotos->count() }} groups)</h3>
+        @if($inspection->status !== 'approved')
         <div class="space-x-2">
             <button onclick="selectAll()" class="bg-gray-500 text-white px-3 py-1 rounded text-sm hover:bg-gray-600">
                 Select All
@@ -86,6 +124,7 @@
                 <i class="fas fa-edit mr-1"></i>Bulk Edit Selected
             </button>
         </div>
+        @endif
     </div>
 
     <div class="space-y-6">
@@ -97,7 +136,7 @@
                     <i class="fas fa-layer-group mr-2"></i>Photo {{ $groupNumber }} 
                     <span class="text-sm font-normal text-gray-600">({{ $photos->count() }} photo{{ $photos->count() > 1 ? 's' : '' }})</span>
                 </h4>
-                @if($photos->count() < 3)
+                @if($photos->count() < 3 && $inspection->status !== 'approved')
                     <button onclick="addToGroup({{ $groupNumber }})" 
                         class="mt-2 bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">
                         <i class="fas fa-plus"></i> Add More Photos ({{ 3 - $photos->count() }} remaining)
@@ -107,7 +146,7 @@
             
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 @foreach($photos as $photo)
-                <div class="border border-gray-300 rounded-lg p-3 bg-white hover:shadow-md transition">
+                <div class="border border-gray-300 rounded-lg p-3 bg-white">
                     <div class="mb-2">
                         <input type="checkbox" class="photo-checkbox" value="{{ $photo->id }}" 
                             id="photo-{{ $photo->id }}">
@@ -133,6 +172,7 @@
                         @endif
                     </div>
 
+                    @if($inspection->status !== 'approved')
                     <div class="flex space-x-1">
                         <a href="{{ route('photo-reports.edit', $photo) }}" 
                             class="bg-blue-600 text-white px-2 py-1 rounded text-xs hover:bg-blue-700 flex-1 text-center">
@@ -147,6 +187,7 @@
                             </button>
                         </form>
                     </div>
+                    @endif
                 </div>
                 @endforeach
             </div>

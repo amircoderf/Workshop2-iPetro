@@ -7,9 +7,21 @@ use Illuminate\Http\Request;
 
 class FindingController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $findings = Finding::latest()->get();
+        $query = Finding::query();
+        
+        // Search by description
+        if ($request->filled('search')) {
+            $query->where('description', 'like', '%' . $request->search . '%');
+        }
+        
+        // Filter by category
+        if ($request->filled('category')) {
+            $query->where('category', $request->category);
+        }
+        
+        $findings = $query->latest()->paginate(15)->withQueryString();
         return view('findings.index', compact('findings'));
     }
 
@@ -21,9 +33,8 @@ class FindingController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:findings',
             'description' => 'required|string',
-            'severity' => 'nullable|in:low,medium,high,critical',
+            'category' => 'required|in:internal,external',
         ]);
 
         Finding::create($validated);
@@ -45,9 +56,8 @@ class FindingController extends Controller
     public function update(Request $request, Finding $finding)
     {
         $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:findings,code,' . $finding->id,
             'description' => 'required|string',
-            'severity' => 'nullable|in:low,medium,high,critical',
+            'category' => 'required|in:internal,external',
         ]);
 
         $finding->update($validated);
@@ -68,5 +78,95 @@ class FindingController extends Controller
 
         return redirect()->route('findings.index')
             ->with('success', 'Finding deleted successfully');
+    }
+
+    public function downloadCsvTemplate()
+    {
+        $filename = 'findings_template.csv';
+        $headers = [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ];
+
+        $callback = function() {
+            $file = fopen('php://output', 'w');
+            
+            // Header row
+            fputcsv($file, ['Description', 'Category']);
+            
+            // Sample data rows
+            fputcsv($file, ['Corrosion detected on vessel wall', 'internal']);
+            fputcsv($file, ['External coating degradation observed', 'external']);
+            fputcsv($file, ['Pipe wall thinning due to erosion', 'internal']);
+            
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    public function importCsv(Request $request)
+    {
+        $request->validate([
+            'csv_file' => 'required|file|mimes:csv,txt|max:2048',
+        ]);
+
+        try {
+            $file = $request->file('csv_file');
+            $handle = fopen($file->getRealPath(), 'r');
+            
+            // Skip header row
+            $header = fgetcsv($handle);
+            
+            $imported = 0;
+            $errors = [];
+            $row = 1;
+            
+            while (($data = fgetcsv($handle)) !== false) {
+                $row++;
+                
+                if (count($data) < 2) {
+                    $errors[] = "Row {$row}: Invalid data format";
+                    continue;
+                }
+                
+                $description = trim($data[0]);
+                $category = trim(strtolower($data[1]));
+                
+                // Validate data
+                if (empty($description)) {
+                    $errors[] = "Row {$row}: Description is required";
+                    continue;
+                }
+                
+                if (!in_array($category, ['internal', 'external'])) {
+                    $errors[] = "Row {$row}: Category must be 'internal' or 'external'";
+                    continue;
+                }
+                
+                // Create finding
+                Finding::create([
+                    'description' => $description,
+                    'category' => $category,
+                ]);
+                
+                $imported++;
+            }
+            
+            fclose($handle);
+            
+            if ($imported > 0) {
+                $message = "{$imported} finding(s) imported successfully";
+                if (count($errors) > 0) {
+                    $message .= ". " . count($errors) . " row(s) had errors.";
+                }
+                return redirect()->route('findings.index')->with('success', $message);
+            } else {
+                return redirect()->route('findings.index')->with('error', 'No findings imported. ' . implode(' ', $errors));
+            }
+            
+        } catch (\Exception $e) {
+            return redirect()->route('findings.index')->with('error', 'Import failed: ' . $e->getMessage());
+        }
     }
 }

@@ -23,6 +23,7 @@ class PlantController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'location' => 'nullable|string|max:255',
+            'address' => 'nullable|string',
             'description' => 'nullable|string',
         ]);
 
@@ -48,6 +49,7 @@ class PlantController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'location' => 'nullable|string|max:255',
+            'address' => 'nullable|string',
             'description' => 'nullable|string',
         ]);
 
