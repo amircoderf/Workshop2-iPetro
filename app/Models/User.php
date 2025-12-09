@@ -35,6 +35,11 @@ class User extends Authenticatable
         return $this->hasMany(Inspection::class, 'manager_id');
     }
 
+    public function isAdmin()
+    {
+        return $this->role === 'admin';
+    }
+
     public function isManager()
     {
         return $this->role === 'manager';
@@ -43,5 +48,15 @@ class User extends Authenticatable
     public function isInspector()
     {
         return $this->role === 'inspector';
+    }
+
+    public function canManagePlants()
+    {
+        return $this->isAdmin();
+    }
+
+    public function canManageLibrary()
+    {
+        return $this->isAdmin();
     }
 }

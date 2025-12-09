@@ -18,8 +18,8 @@
             <tr>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Code</th>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Description</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Severity</th>
-                @if(Auth::user()->isManager())
+                <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Used</th>
+                @if(Auth::user()->isAdmin())
                 <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
                 @endif
             </tr>
@@ -64,7 +64,7 @@
             </tr>
             @empty
             <tr>
-                <td colspan="{{ Auth::user()->isManager() ? 4 : 3 }}" class="px-6 py-4 text-center text-gray-500">
+                <td colspan="{{ Auth::user()->isAdmin() ? 6 : 5 }}" class="px-6 py-4 text-center text-gray-500">
                     <i class="fas fa-search text-4xl mb-2 text-gray-300"></i>
                     <p>No findings in the library yet.</p>
                 </td>

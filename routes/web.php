@@ -9,6 +9,7 @@ use App\Http\Controllers\PlantController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RecommendationController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 require __DIR__.'/auth.php';
@@ -21,7 +22,22 @@ Route::middleware(['auth'])->group(function () {
     
     // Dashboard
     Route::get('/dashboard', function () {
-        return view('dashboard');
+        $data = [];
+        
+        if (Auth::user()->isAdmin()) {
+            $data = [
+                'totalUsers' => \App\Models\User::count(),
+                'totalAdmins' => \App\Models\User::where('role', 'admin')->count(),
+                'totalManagers' => \App\Models\User::where('role', 'manager')->count(),
+                'totalInspectors' => \App\Models\User::where('role', 'inspector')->count(),
+                'totalPlants' => \App\Models\Plant::count(),
+                'totalEquipment' => \App\Models\Equipment::count(),
+                'totalFindings' => \App\Models\Finding::count(),
+                'totalRecommendations' => \App\Models\Recommendation::count(),
+            ];
+        }
+        
+        return view('dashboard', $data);
     })->name('dashboard');
 
     // Inspections
@@ -55,19 +71,38 @@ Route::middleware(['auth'])->group(function () {
             ->name('preview');
     });
 
-    // Plants Management
-    Route::resource('plants', PlantController::class);
-    
-    // Equipment Management
-    Route::get('plants/{plant}/equipment/download-template', [EquipmentController::class, 'downloadTemplate'])->name('equipment.download-template');
-    Route::post('plants/{plant}/equipment/bulk-import', [EquipmentController::class, 'bulkImport'])->name('equipment.bulk-import');
-    Route::post('equipment/{equipment}/photos', [EquipmentController::class, 'uploadPhoto'])->name('equipment.upload-photo');
-    Route::delete('equipment-photos/{photo}', [EquipmentController::class, 'deletePhoto'])->name('equipment.delete-photo');
-    Route::resource('equipment', EquipmentController::class);
+    // Admin-Only: User, Plants & Equipment Management
+    Route::middleware(['admin'])->group(function () {
+        // User Management
+        Route::resource('users', UserController::class);
+        
+        // Plants & Equipment
+        Route::resource('plants', PlantController::class)->except(['index', 'show']);
+        Route::get('plants/{plant}/equipment/download-template', [EquipmentController::class, 'downloadTemplate'])->name('equipment.download-template');
+        Route::post('plants/{plant}/equipment/bulk-import', [EquipmentController::class, 'bulkImport'])->name('equipment.bulk-import');
+        Route::post('equipment/{equipment}/photos', [EquipmentController::class, 'uploadPhoto'])->name('equipment.upload-photo');
+        Route::delete('equipment-photos/{photo}', [EquipmentController::class, 'deletePhoto'])->name('equipment.delete-photo');
+        Route::resource('equipment', EquipmentController::class)->except(['index', 'show']);
+        
+        // Finding & Recommendation Library Management
+        Route::get('findings/export/json', [FindingController::class, 'export'])->name('findings.export');
+        Route::post('findings/import/json', [FindingController::class, 'import'])->name('findings.import');
+        Route::resource('findings', FindingController::class)->except(['index']);
+        
+        Route::get('recommendations/export/json', [RecommendationController::class, 'export'])->name('recommendations.export');
+        Route::post('recommendations/import/json', [RecommendationController::class, 'import'])->name('recommendations.import');
+        Route::resource('recommendations', RecommendationController::class)->except(['index']);
+    });
 
-    // Finding Library
-    Route::resource('findings', FindingController::class);
-    Route::resource('recommendations', RecommendationController::class);
+    // Read-Only: Plants & Equipment (All users can view)
+    Route::get('plants', [PlantController::class, 'index'])->name('plants.index');
+    Route::get('plants/{plant}', [PlantController::class, 'show'])->name('plants.show');
+    Route::get('equipment', [EquipmentController::class, 'index'])->name('equipment.index');
+    Route::get('equipment/{equipment}', [EquipmentController::class, 'show'])->name('equipment.show');
+    
+    // Read-Only: Library (All users can view for selection)
+    Route::get('findings', [FindingController::class, 'index'])->name('findings.index');
+    Route::get('recommendations', [RecommendationController::class, 'index'])->name('recommendations.index');
 
     // Profile
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');

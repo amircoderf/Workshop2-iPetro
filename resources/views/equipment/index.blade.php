@@ -5,9 +5,11 @@
 @section('content')
 <div class="mb-6 flex justify-between items-center">
     <h1 class="text-3xl font-bold text-gray-900">Equipment Management</h1>
+    @if(Auth::user()->isAdmin())
     <a href="{{ route('equipment.create') }}" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition">
         <i class="fas fa-plus mr-2"></i>Add New Equipment
     </a>
+    @endif
 </div>
 
 @if(session('error'))
@@ -49,6 +51,7 @@
                     <a href="{{ route('equipment.show', $equip) }}" class="text-blue-600 hover:text-blue-900 mr-3" title="View">
                         <i class="fas fa-eye"></i>
                     </a>
+                    @if(Auth::user()->isAdmin())
                     <a href="{{ route('equipment.edit', $equip) }}" class="text-green-600 hover:text-green-900 mr-3" title="Edit">
                         <i class="fas fa-edit"></i>
                     </a>
@@ -59,6 +62,7 @@
                             <i class="fas fa-trash"></i>
                         </button>
                     </form>
+                    @endif
                 </td>
             </tr>
             @empty

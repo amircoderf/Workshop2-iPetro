@@ -217,6 +217,7 @@
                     </a>
 
                     <!-- Inspections Section -->
+                    @if(!Auth::user()->isAdmin())
                     <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
                         Inspections
                     </div>
@@ -275,7 +276,8 @@
                         </a>
                     @endif
 
-                    <!-- Reports Section -->
+                    @if(!Auth::user()->isAdmin())
+                    <!-- Reports Section (Not for Admin) -->
                     <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
                         Reports
                     </div>
@@ -284,40 +286,46 @@
                         <i class="fas fa-images w-6 text-center"></i>
                         <span class="ml-3 sidebar-text">Photo Reports</span>
                     </a>
-
-                    @if(Auth::user()->isManager())
-                        <!-- Management Section (Manager Only) -->
-                        <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
-                            Management
-                        </div>
-
-                        <a href="{{ route('plants.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('plants.*') ? 'active' : '' }}" title="Plants">
-                            <i class="fas fa-industry w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Plants</span>
-                        </a>
-
-                        <a href="{{ route('equipment.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('equipment.*') ? 'active' : '' }}" title="Equipment">
-                            <i class="fas fa-cogs w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Equipment</span>
-                        </a>
-
-                        <a href="{{ route('recommendations.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('recommendations.*') ? 'active' : '' }}" title="Recommendations">
-                            <i class="fas fa-lightbulb w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Recommendations</span>
-                        </a>
                     @endif
 
-                    @if(Auth::user()->isInspector())
-                        <!-- Inspector Tools -->
-                        <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
-                            Tools
-                        </div>
-
-                        <a href="{{ route('recommendations.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('recommendations.*') ? 'active' : '' }}" title="Recommendations">
-                            <i class="fas fa-lightbulb w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Recommendations</span>
-                        </a>
                     @endif
+
+                    @if(Auth::user()->isAdmin())
+                    <!-- Admin Management -->
+                    <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
+                        User Management
+                    </div>
+
+                    <a href="{{ route('users.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('users.*') ? 'active' : '' }}" title="Manage Users">
+                        <i class="fas fa-users w-6 text-center"></i>
+                        <span class="ml-3 sidebar-text">Users</span>
+                    </a>
+                    @endif
+
+                    <!-- Reference Section (All Users) -->
+                    <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
+                        Reference
+                    </div>
+
+                    <a href="{{ route('plants.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('plants.*') ? 'active' : '' }}" title="Plants">
+                        <i class="fas fa-industry w-6 text-center"></i>
+                        <span class="ml-3 sidebar-text">Plants</span>
+                    </a>
+
+                    <a href="{{ route('equipment.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('equipment.*') ? 'active' : '' }}" title="Equipment">
+                        <i class="fas fa-cogs w-6 text-center"></i>
+                        <span class="ml-3 sidebar-text">Equipment</span>
+                    </a>
+
+                    <a href="{{ route('findings.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('findings.*') ? 'active' : '' }}" title="Findings Library">
+                        <i class="fas fa-exclamation-triangle w-6 text-center"></i>
+                        <span class="ml-3 sidebar-text">Findings</span>
+                    </a>
+
+                    <a href="{{ route('recommendations.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('recommendations.*') ? 'active' : '' }}" title="Recommendations Library">
+                        <i class="fas fa-lightbulb w-6 text-center"></i>
+                        <span class="ml-3 sidebar-text">Recommendations</span>
+                    </a>
 
                     <!-- Settings -->
                     <div class="section-title mt-6 mb-2 px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">
