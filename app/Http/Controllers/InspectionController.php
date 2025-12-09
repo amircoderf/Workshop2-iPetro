@@ -7,6 +7,7 @@ use App\Models\Equipment;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 class InspectionController extends Controller
 {
@@ -23,14 +24,12 @@ class InspectionController extends Controller
             $query->where('inspector_id', $user->id);
         }
 
-        // Filter by status if provided
+        // Filter by status if provided (draft, pending, approved, rejected)
         if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
-
-        // Filter by assignment (for inspectors)
-        if ($request->has('assigned') && $request->assigned === 'me' && $user->isInspector()) {
-            $query->where('inspector_id', $user->id);
+            $validStatuses = ['draft', 'pending', 'approved', 'rejected'];
+            if (in_array($request->status, $validStatuses)) {
+                $query->where('status', $request->status);
+            }
         }
         
         $inspections = $query->latest()->paginate(20);
@@ -67,7 +66,7 @@ class InspectionController extends Controller
             'inspector_id' => $validated['inspector_id'],
             'manager_id' => Auth::id(),
             'equipment_id' => $validated['equipment_id'],
-            'status' => 'pending',
+            'status' => 'draft',
         ]);
 
         return redirect()->route('inspections.show', $inspection)
@@ -76,7 +75,7 @@ class InspectionController extends Controller
 
     public function show(Inspection $inspection)
     {
-        $inspection->load(['inspector', 'manager', 'equipment.plant', 'photos.photoReport.finding', 'photos.photoReport.recommendation']);
+        $inspection->load(['inspector', 'manager', 'equipment.plant', 'equipment.photos', 'photos.photoReport.finding', 'photos.photoReport.recommendation']);
         
         return view('inspections.show', compact('inspection'));
     }
@@ -84,12 +83,39 @@ class InspectionController extends Controller
     public function update(Request $request, Inspection $inspection)
     {
         $validated = $request->validate([
-            'status' => 'nullable|in:draft,pending,reviewed,approved',
+            'status' => 'nullable|in:draft,pending,approved,rejected',
         ]);
 
         if (isset($validated['status'])) {
-            $inspection->update(['status' => $validated['status']]);
-            return back()->with('success', 'Inspection status updated successfully.');
+            $user = Auth::user();
+            $newStatus = $validated['status'];
+            
+            // Workflow validation
+            // Inspector can: draft -> pending (submit for review)
+            // Manager can: pending -> approved/rejected, rejected -> pending (resubmit)
+            
+            if ($user->isInspector()) {
+                // Inspectors can only submit (draft -> pending) or resubmit (rejected -> pending)
+                if ($inspection->status === 'draft' && $newStatus === 'pending') {
+                    $inspection->update(['status' => $newStatus]);
+                    return back()->with('success', 'Inspection submitted for manager review.');
+                } elseif ($inspection->status === 'rejected' && $newStatus === 'pending') {
+                    $inspection->update(['status' => $newStatus]);
+                    return back()->with('success', 'Inspection resubmitted for manager review.');
+                } else {
+                    return back()->with('error', 'Invalid status change. You can only submit inspections for review.');
+                }
+            } elseif ($user->isManager()) {
+                // Managers can approve or reject pending inspections
+                if ($inspection->status === 'pending' && in_array($newStatus, ['approved', 'rejected'])) {
+                    $inspection->update(['status' => $newStatus]);
+                    $message = $newStatus === 'approved' ? 'Inspection approved successfully.' : 'Inspection rejected. Inspector can revise and resubmit.';
+                    return back()->with('success', $message);
+                } else {
+                    $inspection->update(['status' => $newStatus]);
+                    return back()->with('success', 'Inspection status updated successfully.');
+                }
+            }
         }
 
         return back();
@@ -97,6 +123,12 @@ class InspectionController extends Controller
 
     public function destroy(Inspection $inspection)
     {
+        // Delete all associated photo files before deleting the inspection
+        foreach ($inspection->photos as $photo) {
+            Storage::disk('public')->delete($photo->path);
+            Storage::disk('public')->delete(dirname($photo->path) . '/thumb_' . $photo->filename);
+        }
+        
         $inspection->delete();
         
         return redirect()->route('inspections.index')

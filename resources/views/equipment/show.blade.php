@@ -9,10 +9,60 @@
     </a>
 </div>
 
-<div class="bg-white rounded-lg shadow-md p-6">
+<!-- Equipment Photo -->
+<div class="bg-white rounded-lg shadow-md p-6 mb-6">
+    <div class="flex justify-between items-center mb-4">
+        <h3 class="text-xl font-bold text-gray-900">Equipment Photo</h3>
+    </div>
+
+    @php
+        $photo = $equipment->photos->first();
+    @endphp
+
+    @if($photo)
+    <div class="flex items-start gap-6">
+        <div class="relative group flex-shrink-0">
+            <img src="{{ $photo->thumb_url }}" alt="Equipment photo" class="w-64 h-64 object-cover rounded-lg border border-gray-200">
+            <div class="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-50 transition-all rounded-lg flex items-center justify-center">
+                <div class="opacity-0 group-hover:opacity-100 transition-all flex gap-2">
+                    <a href="{{ $photo->url }}" target="_blank" class="bg-white text-gray-900 px-3 py-2 rounded text-sm hover:bg-gray-100">
+                        <i class="fas fa-eye mr-1"></i>View Full Size
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="flex-grow">
+            <div class="flex gap-2">
+                <button type="button" onclick="openPhotoUploadModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+                    <i class="fas fa-sync-alt mr-2"></i>Change Photo
+                </button>
+                <form action="{{ route('equipment.delete-photo', $photo) }}" method="POST" class="inline" onsubmit="return confirm('Remove equipment photo?');">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm">
+                        <i class="fas fa-trash mr-2"></i>Remove
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    @else
+    <div class="text-center py-8">
+        <div class="inline-block p-8 bg-gray-50 rounded-lg">
+            <i class="fas fa-camera text-6xl mb-4 text-gray-300"></i>
+            <p class="text-gray-500 mb-4">No photo uploaded yet.</p>
+            <button type="button" onclick="openPhotoUploadModal()" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <i class="fas fa-camera mr-2"></i>Upload Photo
+            </button>
+        </div>
+    </div>
+    @endif
+</div>
+
+<div class="bg-white rounded-lg shadow-md p-6 mb-6">
     <div class="flex justify-between items-start mb-6">
         <div>
-            <h2 class="text-2xl font-bold text-gray-900">{{ $equipment->name }}</h2>
+            <h2 class="text-2xl font-bold text-gray-900">{{ $equipment->tag_no }}</h2>
             <p class="text-gray-600 mt-1">
                 <i class="fas fa-industry mr-2"></i>{{ $equipment->plant->name }}
             </p>
@@ -33,21 +83,71 @@
 
     <div class="grid grid-cols-2 gap-4 mb-6">
         <div>
-            <h3 class="text-sm font-semibold text-gray-700">Type</h3>
-            <p class="text-gray-900">{{ $equipment->type ?? 'N/A' }}</p>
+            <h3 class="text-sm font-semibold text-gray-700">DOSH Reg No</h3>
+            <p class="text-gray-900">{{ $equipment->dosh_reg_no }}</p>
         </div>
         <div>
-            <h3 class="text-sm font-semibold text-gray-700">Serial Number</h3>
-            <p class="text-gray-900">{{ $equipment->serial_number ?? 'N/A' }}</p>
+            <h3 class="text-sm font-semibold text-gray-700">Plant</h3>
+            <p class="text-gray-900">{{ $equipment->plant->name }}</p>
         </div>
     </div>
 
-    @if($equipment->description)
     <div class="mb-6">
         <h3 class="text-sm font-semibold text-gray-700 mb-2">Description</h3>
         <p class="text-gray-600">{{ $equipment->description }}</p>
     </div>
-    @endif
+</div>
+
+<!-- Photo Upload Modal -->
+<div id="photoUploadModal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-50 z-50 flex items-center justify-center">
+    <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+        <div class="p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-gray-900">{{ $equipment->photos->count() > 0 ? 'Change' : 'Upload' }} Equipment Photo</h3>
+                <button type="button" onclick="closePhotoUploadModal()" class="text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </div>
+
+            <form action="{{ route('equipment.upload-photo', $equipment) }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                
+                <div class="mb-4">
+                    <label for="photo" class="block text-sm font-semibold text-gray-700 mb-2">Photo *</label>
+                    <input type="file" name="photo" id="photo" accept="image/*" 
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" required>
+                    <p class="text-xs text-gray-500 mt-1">Max size: 5MB. Formats: JPEG, PNG, JPG</p>
+                </div>
+
+                <div class="flex justify-end gap-3 mt-6">
+                    <button type="button" onclick="closePhotoUploadModal()" 
+                        class="px-6 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">Cancel</button>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                        <i class="fas fa-upload mr-2"></i>Upload
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function openPhotoUploadModal() {
+    document.getElementById('photoUploadModal').classList.remove('hidden');
+}
+
+function closePhotoUploadModal() {
+    document.getElementById('photoUploadModal').classList.add('hidden');
+}
+
+document.getElementById('photoUploadModal')?.addEventListener('click', function(e) {
+    if (e.target === this) {
+        this.classList.add('hidden');
+    }
+});
+</script>
+
+<div class="bg-white rounded-lg shadow-md p-6">
 
     <div class="border-t pt-6">
         <h3 class="text-xl font-bold text-gray-900 mb-4">Inspections ({{ $equipment->inspections->count() }})</h3>

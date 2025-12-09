@@ -59,6 +59,10 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('plants', PlantController::class);
     
     // Equipment Management
+    Route::get('plants/{plant}/equipment/download-template', [EquipmentController::class, 'downloadTemplate'])->name('equipment.download-template');
+    Route::post('plants/{plant}/equipment/bulk-import', [EquipmentController::class, 'bulkImport'])->name('equipment.bulk-import');
+    Route::post('equipment/{equipment}/photos', [EquipmentController::class, 'uploadPhoto'])->name('equipment.upload-photo');
+    Route::delete('equipment-photos/{photo}', [EquipmentController::class, 'deletePhoto'])->name('equipment.delete-photo');
     Route::resource('equipment', EquipmentController::class);
 
     // Finding Library

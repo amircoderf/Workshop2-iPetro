@@ -37,12 +37,11 @@
                     <td class="px-6 py-4">
                         <span class="px-3 py-1 text-xs font-semibold rounded-full shadow-sm
                             @if($inspection->status === 'approved') bg-green-100 text-green-800
+                            @elseif($inspection->status === 'rejected') bg-red-100 text-red-800
                             @elseif($inspection->status === 'pending') bg-yellow-100 text-yellow-800
-                            @elseif($inspection->status === 'completed') bg-blue-100 text-blue-800
-                            @elseif($inspection->status === 'in_progress') bg-purple-100 text-purple-800
                             @else bg-gray-100 text-gray-800
                             @endif">
-                            {{ ucfirst(str_replace('_', ' ', $inspection->status)) }}
+                            {{ ucfirst($inspection->status) }}
                         </span>
                     </td>
                     <td class="px-6 py-4" onclick="event.stopPropagation()">

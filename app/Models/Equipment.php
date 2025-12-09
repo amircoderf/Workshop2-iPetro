@@ -8,8 +8,7 @@ class Equipment extends Model
 {
     protected $table = 'equipment';
     protected $fillable = [
-        'name', 'plant_id', 'type', 'serial_number', 'description',
-        'tag_no', 'dosh_reg_no' // Keep existing fields for backward compatibility
+        'tag_no', 'description', 'dosh_reg_no', 'plant_id'
     ];
 
     public function plant()
@@ -20,5 +19,21 @@ class Equipment extends Model
     public function inspections()
     {
         return $this->hasMany(Inspection::class);
+    }
+
+    public function photos()
+    {
+        return $this->hasMany(EquipmentPhoto::class)->orderBy('order');
+    }
+
+    public function getPhotoAttribute()
+    {
+        return $this->photos()->first();
+    }
+
+    public function getPhotoUrlAttribute()
+    {
+        $photo = $this->photo;
+        return $photo ? $photo->thumb_url : asset('images/equipment-placeholder.png');
     }
 }

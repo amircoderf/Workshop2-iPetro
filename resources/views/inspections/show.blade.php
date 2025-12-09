@@ -15,7 +15,7 @@
             <h1 class="text-3xl font-bold mb-2">{{ $inspection->report_no }}</h1>
             <span class="px-3 py-1 rounded text-sm
                 @if($inspection->status === 'approved') bg-green-100 text-green-800
-                @elseif($inspection->status === 'reviewed') bg-blue-100 text-blue-800
+                @elseif($inspection->status === 'rejected') bg-red-100 text-red-800
                 @elseif($inspection->status === 'pending') bg-yellow-100 text-yellow-800
                 @else bg-gray-100 text-gray-800
                 @endif">
@@ -46,6 +46,17 @@
         <!-- Equipment Information -->
         <div>
             <h3 class="text-lg font-bold mb-3 border-b pb-2">Equipment Information</h3>
+            
+            @php
+                $equipmentPhoto = $inspection->equipment->photos->first();
+            @endphp
+            
+            @if($equipmentPhoto)
+            <div class="mb-4">
+                <img src="{{ $equipmentPhoto->thumb_url }}" alt="{{ $inspection->equipment->tag_no }}" class="w-full h-48 object-cover rounded-lg border border-gray-200">
+            </div>
+            @endif
+            
             <div class="space-y-2">
                 <div>
                     <span class="font-semibold">Tag No:</span>
@@ -169,42 +180,77 @@
 @endif
 
 <!-- Actions -->
-@if(Auth::user()->isManager())
 <div class="bg-white rounded-lg shadow p-6 mt-6">
-    <h3 class="text-xl font-bold mb-4">Management Actions</h3>
+    <h3 class="text-xl font-bold mb-4">
+        @if(Auth::user()->isInspector())
+            Inspector Actions
+        @else
+            Management Actions
+        @endif
+    </h3>
     <div class="flex space-x-4">
-        @if($inspection->status === 'pending')
-            <form method="POST" action="{{ route('inspections.update', $inspection) }}" class="inline">
-                @csrf
-                @method('PUT')
-                <input type="hidden" name="status" value="reviewed">
-                <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                    <i class="fas fa-check mr-2"></i>Mark as Reviewed
-                </button>
-            </form>
+        @if(Auth::user()->isInspector())
+            {{-- Inspector can submit draft or resubmit rejected inspection --}}
+            @if(in_array($inspection->status, ['draft', 'rejected']))
+                <form method="POST" action="{{ route('inspections.update', $inspection) }}" class="inline">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="status" value="pending">
+                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+                        <i class="fas fa-paper-plane mr-2"></i>
+                        @if($inspection->status === 'rejected')
+                            Resubmit for Review
+                        @else
+                            Submit for Review
+                        @endif
+                    </button>
+                </form>
+            @endif
+            
+            @if($inspection->status === 'rejected')
+                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-2 rounded">
+                    <i class="fas fa-exclamation-triangle mr-2"></i>
+                    This inspection was rejected by the manager. Please review and resubmit.
+                </div>
+            @endif
         @endif
         
-        @if($inspection->status === 'reviewed')
-            <form method="POST" action="{{ route('inspections.update', $inspection) }}" class="inline">
+        @if(Auth::user()->isManager())
+            {{-- Manager can approve or reject pending inspections --}}
+            @if($inspection->status === 'pending')
+                <form method="POST" action="{{ route('inspections.update', $inspection) }}" 
+                    onsubmit="return confirm('Are you sure you want to approve this inspection?')"
+                    class="inline">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="status" value="approved">
+                    <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+                        <i class="fas fa-check-circle mr-2"></i>Approve
+                    </button>
+                </form>
+                
+                <form method="POST" action="{{ route('inspections.update', $inspection) }}" 
+                    onsubmit="return confirm('Are you sure you want to reject this inspection? The inspector will need to revise and resubmit.')"
+                    class="inline">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="status" value="rejected">
+                    <button type="submit" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
+                        <i class="fas fa-times-circle mr-2"></i>Reject
+                    </button>
+                </form>
+            @endif
+
+            <form method="POST" action="{{ route('inspections.destroy', $inspection) }}" 
+                onsubmit="return confirm('Are you sure you want to delete this inspection? All photos and reports will be deleted.')"
+                class="inline">
                 @csrf
-                @method('PUT')
-                <input type="hidden" name="status" value="approved">
-                <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
-                    <i class="fas fa-check-double mr-2"></i>Approve Report
+                @method('DELETE')
+                <button type="submit" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">
+                    <i class="fas fa-trash mr-2"></i>Delete
                 </button>
             </form>
         @endif
-
-        <form method="POST" action="{{ route('inspections.destroy', $inspection) }}" 
-            onsubmit="return confirm('Are you sure you want to delete this inspection? All photos and reports will be deleted.')"
-            class="inline">
-            @csrf
-            @method('DELETE')
-            <button type="submit" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
-                <i class="fas fa-trash mr-2"></i>Delete Inspection
-            </button>
-        </form>
     </div>
 </div>
-@endif
 @endsection

@@ -6,6 +6,7 @@ use App\Models\Inspection;
 use App\Models\Photo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Intervention\Image\Laravel\Facades\Image;
 
 class PhotoController extends Controller
@@ -28,58 +29,70 @@ class PhotoController extends Controller
             'upload_type' => 'required|in:new_group,existing_group',
         ]);
 
-        $uploadedPhotos = [];
-        
-        // Determine the photo group
-        if ($request->upload_type === 'new_group' || !$request->photo_group) {
-            $photoGroup = Photo::getNextGroupNumber($inspection->id);
-            $startPosition = 1;
-        } else {
-            // Adding to existing group
-            $photoGroup = $request->photo_group;
-            $existingCount = Photo::where('inspection_id', $inspection->id)
-                ->where('photo_group', $photoGroup)
-                ->count();
+        try {
+            $uploadedPhotos = DB::transaction(function () use ($request, $inspection) {
+                $uploadedPhotos = [];
                 
-            if ($existingCount >= 3) {
-                return back()->with('error', 'Photo group already has 3 photos (maximum allowed).');
-            }
-            
-            if ($existingCount + count($request->file('photos')) > 3) {
-                return back()->with('error', 'Cannot add ' . count($request->file('photos')) . ' photos. Maximum 3 photos per group.');
-            }
-            
-            $startPosition = $existingCount + 1;
+                // Determine the photo group with pessimistic locking to prevent race conditions
+                if ($request->upload_type === 'new_group' || !$request->photo_group) {
+                    $photoGroup = Photo::where('inspection_id', $inspection->id)
+                        ->lockForUpdate()
+                        ->max('photo_group');
+                    $photoGroup = ($photoGroup ?? 0) + 1;
+                    $startPosition = 1;
+                } else {
+                    // Adding to existing group
+                    $photoGroup = $request->photo_group;
+                    $existingCount = Photo::where('inspection_id', $inspection->id)
+                        ->where('photo_group', $photoGroup)
+                        ->lockForUpdate()
+                        ->count();
+                        
+                    if ($existingCount >= 3) {
+                        throw new \Exception('Photo group already has 3 photos (maximum allowed).');
+                    }
+                    
+                    if ($existingCount + count($request->file('photos')) > 3) {
+                        throw new \Exception('Cannot add ' . count($request->file('photos')) . ' photos. Maximum 3 photos per group.');
+                    }
+                    
+                    $startPosition = $existingCount + 1;
+                }
+
+                $position = $startPosition;
+                foreach ($request->file('photos') as $file) {
+                    $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                    $path = $file->storeAs('inspections/' . $inspection->id, $filename, 'public');
+
+                    // Create thumbnail
+                    $img = Image::read($file);
+                    $img->scale(width: 800);
+                    Storage::disk('public')->put(
+                        'inspections/' . $inspection->id . '/thumb_' . $filename,
+                        $img->encode()
+                    );
+                    
+                    $photo = Photo::create([
+                        'inspection_id' => $inspection->id,
+                        'photo_group' => $photoGroup,
+                        'group_position' => $position,
+                        'filename' => $filename,
+                        'path' => $path,
+                        'date_taken' => $request->date_taken,
+                        'order' => ($photoGroup * 10) + $position, // For general ordering
+                    ]);
+
+                    $uploadedPhotos[] = $photo;
+                    $position++;
+                }
+
+                return $uploadedPhotos;
+            });
+
+            return back()->with('success', count($uploadedPhotos) . ' photos uploaded successfully to Photo Group ' . $uploadedPhotos[0]->photo_group . '.');
+        } catch (\Exception $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        $position = $startPosition;
-        foreach ($request->file('photos') as $file) {
-            $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $path = $file->storeAs('inspections/' . $inspection->id, $filename, 'public');
-
-            // Create thumbnail
-            $img = Image::read($file);
-            $img->scale(width: 800);
-            Storage::disk('public')->put(
-                'inspections/' . $inspection->id . '/thumb_' . $filename,
-                $img->encode()
-            );
-            
-            $photo = Photo::create([
-                'inspection_id' => $inspection->id,
-                'photo_group' => $photoGroup,
-                'group_position' => $position,
-                'filename' => $filename,
-                'path' => $path,
-                'date_taken' => $request->date_taken,
-                'order' => ($photoGroup * 10) + $position, // For general ordering
-            ]);
-
-            $uploadedPhotos[] = $photo;
-            $position++;
-        }
-
-        return back()->with('success', count($uploadedPhotos) . ' photos uploaded successfully to Photo Group ' . $photoGroup . '.');
     }
 
     public function destroy(Photo $photo)

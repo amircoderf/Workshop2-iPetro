@@ -195,7 +195,7 @@
 
     <div class="flex pt-16">
         <!-- Sidebar -->
-        <aside id="sidebar" class="bg-blue-700 text-white min-h-screen fixed left-0 top-16 overflow-y-auto transition-all duration-300 z-40 sidebar-collapsed">
+        <aside id="sidebar" class="bg-blue-700 text-white fixed left-0 top-16 bottom-0 overflow-y-auto transition-all duration-300 z-40 sidebar-collapsed">
             <div class="p-4">
                 <div class="mb-6 pb-4 border-b border-blue-600">
                     <div class="flex items-center space-x-3">
@@ -232,31 +232,46 @@
                             <span class="ml-3 sidebar-text">Create Inspection</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'pending' ? 'active' : '' }}" title="Pending Completion">
-                            <i class="fas fa-clock w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Pending Completion</span>
+                        <a href="{{ route('inspections.index') }}?status=draft" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'draft' ? 'active' : '' }}" title="Draft - Inspector working">
+                            <i class="fas fa-file-alt w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Draft</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=completed" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'completed' ? 'active' : '' }}" title="Completed">
+                        <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'pending' ? 'active' : '' }}" title="Pending - Awaiting your decision">
+                            <i class="fas fa-clock w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Pending</span>
+                        </a>
+
+                        <a href="{{ route('inspections.index') }}?status=approved" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'approved' ? 'active' : '' }}" title="Approved - You approved">
                             <i class="fas fa-check-circle w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Completed</span>
+                            <span class="ml-3 sidebar-text">Approved</span>
+                        </a>
+
+                        <a href="{{ route('inspections.index') }}?status=rejected" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'rejected' ? 'active' : '' }}" title="Rejected - You rejected">
+                            <i class="fas fa-times-circle w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Rejected</span>
                         </a>
                     @endif
 
                     @if(Auth::user()->isInspector())
-                        <a href="{{ route('inspections.index') }}?assigned=me" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('assigned') == 'me' ? 'active' : '' }}" title="Assigned to Me">
-                            <i class="fas fa-user-check w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Assigned to Me</span>
+                        <a href="{{ route('inspections.index') }}?status=draft" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'draft' ? 'active' : '' }}" title="Draft - Working on it">
+                            <i class="fas fa-file-alt w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Draft</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=in_progress" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'in_progress' ? 'active' : '' }}" title="In Progress">
-                            <i class="fas fa-tasks w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">In Progress</span>
+                        <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'pending' ? 'active' : '' }}" title="Pending - Awaiting manager decision">
+                            <i class="fas fa-clock w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Pending</span>
                         </a>
 
-                        <a href="{{ route('inspections.index') }}?status=completed" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'completed' ? 'active' : '' }}" title="Completed">
+                        <a href="{{ route('inspections.index') }}?status=approved" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'approved' ? 'active' : '' }}" title="Approved - Manager approved">
                             <i class="fas fa-check-circle w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Completed</span>
+                            <span class="ml-3 sidebar-text">Approved</span>
+                        </a>
+
+                        <a href="{{ route('inspections.index') }}?status=rejected" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'rejected' ? 'active' : '' }}" title="Rejected - Needs rework">
+                            <i class="fas fa-times-circle w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Rejected</span>
                         </a>
                     @endif
 

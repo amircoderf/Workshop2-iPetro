@@ -58,6 +58,12 @@ class RecommendationController extends Controller
 
     public function destroy(Recommendation $recommendation)
     {
+        // Check if recommendation is used in any photo reports
+        if ($recommendation->photoReports()->count() > 0) {
+            return redirect()->route('recommendations.index')
+                ->with('error', 'Cannot delete recommendation that is currently used in ' . $recommendation->photoReports()->count() . ' photo report(s)');
+        }
+        
         $recommendation->delete();
 
         return redirect()->route('recommendations.index')

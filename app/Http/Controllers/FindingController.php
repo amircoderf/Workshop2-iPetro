@@ -58,6 +58,12 @@ class FindingController extends Controller
 
     public function destroy(Finding $finding)
     {
+        // Check if finding is used in any photo reports
+        if ($finding->photoReports()->count() > 0) {
+            return redirect()->route('findings.index')
+                ->with('error', 'Cannot delete finding that is currently used in ' . $finding->photoReports()->count() . ' photo report(s)');
+        }
+        
         $finding->delete();
 
         return redirect()->route('findings.index')

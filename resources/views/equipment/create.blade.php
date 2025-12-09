@@ -16,15 +16,6 @@
         @csrf
         
         <div class="mb-4">
-            <label for="name" class="block text-sm font-semibold text-gray-700 mb-2">Equipment Name *</label>
-            <input type="text" name="name" id="name" value="{{ old('name') }}" 
-                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 @error('name') border-red-500 @enderror" required>
-            @error('name')
-            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-            @enderror
-        </div>
-
-        <div class="mb-4">
             <label for="plant_id" class="block text-sm font-semibold text-gray-700 mb-2">Plant *</label>
             <select name="plant_id" id="plant_id" 
                     class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 @error('plant_id') border-red-500 @enderror" required>
@@ -41,21 +32,30 @@
         </div>
 
         <div class="mb-4">
-            <label for="type" class="block text-sm font-semibold text-gray-700 mb-2">Type</label>
-            <input type="text" name="type" id="type" value="{{ old('type') }}" 
-                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+            <label for="tag_no" class="block text-sm font-semibold text-gray-700 mb-2">Tag No *</label>
+            <input type="text" name="tag_no" id="tag_no" value="{{ old('tag_no') }}" 
+                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 @error('tag_no') border-red-500 @enderror" required>
+            @error('tag_no')
+            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+            @enderror
         </div>
 
         <div class="mb-4">
-            <label for="serial_number" class="block text-sm font-semibold text-gray-700 mb-2">Serial Number</label>
-            <input type="text" name="serial_number" id="serial_number" value="{{ old('serial_number') }}" 
-                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+            <label for="description" class="block text-sm font-semibold text-gray-700 mb-2">Description *</label>
+            <textarea name="description" id="description" rows="4" 
+                      class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 @error('description') border-red-500 @enderror" required>{{ old('description') }}</textarea>
+            @error('description')
+            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+            @enderror
         </div>
 
         <div class="mb-6">
-            <label for="description" class="block text-sm font-semibold text-gray-700 mb-2">Description</label>
-            <textarea name="description" id="description" rows="4" 
-                      class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">{{ old('description') }}</textarea>
+            <label for="dosh_reg_no" class="block text-sm font-semibold text-gray-700 mb-2">DOSH Reg No *</label>
+            <input type="text" name="dosh_reg_no" id="dosh_reg_no" value="{{ old('dosh_reg_no') }}" 
+                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 @error('dosh_reg_no') border-red-500 @enderror" required>
+            @error('dosh_reg_no')
+            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+            @enderror
         </div>
 
         <div class="flex justify-end gap-3">

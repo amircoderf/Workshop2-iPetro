@@ -16,7 +16,7 @@ return new class extends Migration
             $table->foreignId('inspector_id')->constrained('users')->onDelete('cascade');
             $table->foreignId('manager_id')->nullable()->constrained('users')->onDelete('set null');
             $table->foreignId('equipment_id')->constrained()->onDelete('cascade');
-            $table->enum('status', ['draft', 'pending', 'reviewed', 'approved'])->default('draft');
+            $table->enum('status', ['draft', 'pending', 'approved', 'rejected'])->default('draft');
             $table->timestamps();
         });
     }
