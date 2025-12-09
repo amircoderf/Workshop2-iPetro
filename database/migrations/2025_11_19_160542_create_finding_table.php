@@ -14,6 +14,9 @@ return new class extends Migration
     Schema::create('finding', function (Blueprint $table) {
         $table->id('finding_id');
         $table->text('description')->nullable();
+        $table->boolean('is_predefined')->default(true);
+        $table->boolean('is_active')->default(true);
+        $table->timestamps();
         });
     }
 

@@ -14,6 +14,9 @@ return new class extends Migration
     Schema::create('recommendation', function (Blueprint $table) {
         $table->id('recommendation_id');
         $table->text('description')->nullable();
+        $table->boolean('is_predefined')->default(true);
+        $table->boolean('is_active')->default(true);
+        $table->timestamps();
         });
     }
 

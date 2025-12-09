@@ -13,9 +13,11 @@ return new class extends Migration
     {
     Schema::create('photo', function (Blueprint $table) {
         $table->id('photo_id');
+        $table->string('fileName', 100);
+        $table->string('file_path', 255);
         $table->string('caption', 50)->nullable();
         $table->date('date_taken')->nullable();
-
+        
         $table->foreignId('equipment_id')
               ->nullable()
               ->constrained('equipment', 'equipment_id')

@@ -37,7 +37,7 @@ return new class extends Migration
               ->constrained('photo', 'photo_id')
               ->cascadeOnDelete()
               ->cascadeOnUpdate();
-
+        $table->timestamps();
         });
     }
 
