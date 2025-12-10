@@ -102,7 +102,7 @@ private function getTemplate()
             'report_no' => $inspection->report_no,
             'report_date' => $inspection->report_date->format('d M Y'),
             'equipment_tag' => $inspection->equipment->tag_no,
-            'equipment_description' => $inspection->equipment->description,
+            'equipment_description' => $inspection->equipment->equipment_type,
             'equipment_dosh_reg' => $inspection->equipment->dosh_reg_no,
             'plant_name' => $inspection->equipment->plant->name ?? 'N/A',
             'inspector_name' => $inspection->inspector->name,
