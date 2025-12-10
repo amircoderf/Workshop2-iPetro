@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             EquipmentSeeder::class,
             FindingSeeder::class,
             RecommendationSeeder::class,
+            AdminUserSeeder::class,
         ]);
     }
 }
