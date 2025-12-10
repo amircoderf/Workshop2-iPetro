@@ -4,6 +4,6 @@ in terminal if needed:
  
  php artisan storage:link
  
- nphp artisan migrate  
+ php artisan migrate  
  
- nphp artisan db:seed 
+ php artisan db:seed 
