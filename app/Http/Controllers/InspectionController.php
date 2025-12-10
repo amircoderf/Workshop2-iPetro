@@ -54,10 +54,21 @@ class InspectionController extends Controller
             'due_date' => 'required|date|after:report_date',
         ]);
 
-        // Generate report number
+        // Get equipment with plant
+        $equipment = Equipment::with('plant')->findOrFail($validated['equipment_id']);
+        
+        // Generate report number: PlantName/VI/Tag-No/TA-Year
+        // Format: PLANT1/VI/R-001/TA2025
         $year = date('Y');
-        $count = Inspection::whereYear('created_at', $year)->count() + 1;
-        $reportNo = sprintf('PLANT1/VI/R-%03d/TA%d', $count, $year);
+        
+        // Get plant name and sanitize (remove spaces, convert to uppercase)
+        $plantName = strtoupper(str_replace(' ', '', $equipment->plant->name));
+        
+        // Get equipment tag number
+        $tagNo = $equipment->tag_no;
+        
+        // Generate report number
+        $reportNo = sprintf('%s/VI/%s/TA%d', $plantName, $tagNo, $year);
 
         $inspection = Inspection::create([
             'report_no' => $reportNo,

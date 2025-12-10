@@ -1,9 +1,76 @@
-# Template Update Instructions for Photo Grouping
+# Template Update Instructions for Photo Grouping & Front Page Summary
 
 ## Overview
-The system now supports photo grouping where up to 3 photos can be grouped together (e.g., Photo 1.1, 1.2, 1.3). Each photo in a group has its own finding and recommendation.
+The system now supports:
+1. Photo grouping where up to 3 photos can be grouped together (e.g., Photo 1.1, 1.2, 1.3)
+2. Front page summary with findings grouped by External/Internal and recommendations list
 
-## Required Template Variables
+## PART 1: Front Page Summary (NEW)
+
+Add these placeholders to your template's **front page** or **cover page**:
+
+### ${external_findings}
+Displays external findings with sub-numbering (1.1, 1.2, 1.3...).
+**Note:** Header NOT included - add your own header in the template.
+
+Example output:
+```
+1.1 Corrosion detected on external surface
+1.2 Paint peeling observed
+```
+
+### ${internal_findings}
+Displays internal findings with sub-numbering (2.1, 2.2, 2.3...).
+**Note:** Header NOT included - add your own header in the template.
+
+Example output:
+```
+2.1 Internal valve showing wear
+2.2 Gasket degradation noted
+```
+
+### ${front_page_recommendations}
+Displays all unique recommendations in numbered list:
+
+Example output:
+```
+Recommendations:
+1. Replace corroded components immediately
+2. Schedule re-coating within 30 days
+3. Monitor internal components monthly
+```
+
+### Suggested Front Page Layout:
+```
+INSPECTION REPORT
+Report No: ${report_no}
+Date: ${report_date}
+Equipment: ${equipment_tag}
+
+═══════════════════════════════════
+
+SUMMARY OF FINDINGS
+
+1. External Findings:
+${external_findings}
+
+2. Internal Findings:
+${internal_findings}
+
+RECOMMENDATIONS
+${front_page_recommendations}
+
+═══════════════════════════════════
+```
+
+**Important:** 
+- Add your own headers ("1. External Findings:", "2. Internal Findings:", "RECOMMENDATIONS") in the template
+- Format headers with bold, colors, or any styling you want
+- The variables only contain the numbered list items without headers
+
+## PART 2: Photo Table Variables
+
+### Required Template Variables
 
 Update your Word template (`resources/templates/inspection_template_corrected.docx`) to include the following variables in the photo table row:
 

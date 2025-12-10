@@ -88,6 +88,99 @@
             </div>
         </div>
 
+        <!-- Front Page Summary -->
+        <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg shadow-md p-6 mb-6 border-2 border-blue-200">
+            <h2 class="text-xl font-bold text-gray-900 mb-4 flex items-center">
+                <i class="fas fa-file-alt text-blue-600 mr-2"></i>Front Page Summary
+            </h2>
+            
+            @php
+                $externalFindings = [];
+                $internalFindings = [];
+                $recommendations = [];
+                
+                foreach($groupedPhotos as $photos) {
+                    foreach($photos as $photo) {
+                        if($photo->photoReport) {
+                            $findingText = $photo->photoReport->custom_finding ?? ($photo->photoReport->finding->description ?? null);
+                            $category = $photo->photoReport->finding->category ?? null;
+                            
+                            if($findingText) {
+                                if($category === 'external') {
+                                    $externalFindings[] = $findingText;
+                                } elseif($category === 'internal') {
+                                    $internalFindings[] = $findingText;
+                                }
+                            }
+                            
+                            $recommendationText = $photo->photoReport->custom_recommendation ?? ($photo->photoReport->recommendation->description ?? null);
+                            if($recommendationText) {
+                                $recommendations[] = $recommendationText;
+                            }
+                        }
+                    }
+                }
+                $recommendations = array_unique($recommendations);
+            @endphp
+            
+            <!-- Findings -->
+            <div class="mb-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                    <i class="fas fa-exclamation-triangle text-yellow-600 mr-2"></i>Findings
+                </h3>
+                
+                @if(count($externalFindings) > 0)
+                <div class="mb-4 bg-yellow-50 p-3 rounded">
+                    <p class="font-bold text-gray-800 mb-2">1. External Findings:</p>
+                    <ol class="list-none ml-4 space-y-1">
+                        @foreach($externalFindings as $index => $finding)
+                        <li class="text-gray-700">1.{{ $index + 1 }} {{ $finding }}</li>
+                        @endforeach
+                    </ol>
+                </div>
+                @endif
+                
+                @if(count($internalFindings) > 0)
+                <div class="mb-4 bg-orange-50 p-3 rounded">
+                    <p class="font-bold text-gray-800 mb-2">2. Internal Findings:</p>
+                    <ol class="list-none ml-4 space-y-1">
+                        @foreach($internalFindings as $index => $finding)
+                        <li class="text-gray-700">2.{{ $index + 1 }} {{ $finding }}</li>
+                        @endforeach
+                    </ol>
+                </div>
+                @endif
+                
+                @if(count($externalFindings) === 0 && count($internalFindings) === 0)
+                <p class="text-gray-500 italic ml-4">No findings documented</p>
+                @endif
+            </div>
+            
+            <!-- Recommendations -->
+            <div>
+                <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                    <i class="fas fa-lightbulb text-blue-600 mr-2"></i>Recommendations
+                </h3>
+                
+                @if(count($recommendations) > 0)
+                <ol class="list-decimal ml-8 space-y-1">
+                    @foreach($recommendations as $index => $recommendation)
+                    <li class="text-gray-700">{{ $recommendation }}</li>
+                    @endforeach
+                </ol>
+                @else
+                <p class="text-gray-500 italic ml-4">No recommendations documented</p>
+                @endif
+            </div>
+            
+            <div class="mt-4 p-3 bg-blue-100 rounded-lg">
+                <p class="text-sm text-blue-800">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    This summary will appear on the front page of your generated DOCX report.
+                </p>
+            </div>
+        </div>
+
         <!-- Form for editing -->
         <form action="{{ route('inspections.report.update', $inspection) }}" method="POST" id="reportForm">
             @csrf

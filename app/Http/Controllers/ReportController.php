@@ -108,6 +108,66 @@ private function getTemplate()
             'inspector_name' => $inspection->inspector->name,
         ]);
 
+        // 🔹 Prepare front page summary - Group findings by External/Internal
+        $externalFindings = [];
+        $internalFindings = [];
+        $recommendations = [];
+        
+        $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
+        
+        foreach ($groupedPhotos as $groupNumber => $photos) {
+            foreach ($photos as $photo) {
+                if ($photo->photoReport) {
+                    // Get finding text and category
+                    $findingText = $this->formatFinding($photo, 0);
+                    $category = $photo->photoReport->finding ? $photo->photoReport->finding->category : null;
+                    
+                    if ($findingText !== 'No finding documented') {
+                        if ($category === 'external') {
+                            $externalFindings[] = $findingText;
+                        } elseif ($category === 'internal') {
+                            $internalFindings[] = $findingText;
+                        }
+                    }
+                    
+                    // Get recommendation text
+                    $recommendationText = $this->formatRecommendation($photo, 0);
+                    if ($recommendationText !== 'No recommendation documented') {
+                        $recommendations[] = $recommendationText;
+                    }
+                }
+            }
+        }
+        
+        // Format External findings with sub-numbering (1.1, 1.2, etc.) - NO HEADER
+        $externalFindingsFormatted = '';
+        if (count($externalFindings) > 0) {
+            foreach ($externalFindings as $index => $finding) {
+                $externalFindingsFormatted .= "1." . ($index + 1) . " " . $finding . "\n";
+            }
+        }
+        
+        // Format Internal findings with sub-numbering (2.1, 2.2, etc.) - NO HEADER
+        $internalFindingsFormatted = '';
+        if (count($internalFindings) > 0) {
+            foreach ($internalFindings as $index => $finding) {
+                $internalFindingsFormatted .= "2." . ($index + 1) . " " . $finding . "\n";
+            }
+        }
+        
+        // Format Recommendations with numbering - NO HEADER
+        $recommendationsFormatted = '';
+        if (count($recommendations) > 0) {
+            foreach (array_unique($recommendations) as $index => $recommendation) {
+                $recommendationsFormatted .= ($index + 1) . ". " . $recommendation . "\n";
+            }
+        }
+        
+        // Set front page summary with separate variables
+        $template->setValue('external_findings', $externalFindingsFormatted);
+        $template->setValue('internal_findings', $internalFindingsFormatted);
+        $template->setValue('front_page_recommendations', $recommendationsFormatted);
+
         // 🔹 Prepare photo data - grouped photos (all photos in one row per group)
         $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
         $rowData = [];

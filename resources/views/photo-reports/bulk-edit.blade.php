@@ -45,7 +45,11 @@
                             @foreach($findings as $finding)
                                 <option value="{{ $finding->id }}" 
                                     data-category="{{ $finding->category }}"
-                                    {{ old("reports.$index.finding_id", $photo->photoReport?->finding_id) == $finding->id ? 'selected' : '' }}>
+                                    @if(old("reports.$index.finding_id"))
+                                        {{ old("reports.$index.finding_id") == $finding->id ? 'selected' : '' }}
+                                    @elseif($photo->photoReport && !$photo->photoReport->custom_finding)
+                                        {{ $photo->photoReport->finding_id == $finding->id ? 'selected' : '' }}
+                                    @endif>
                                     [{{ ucfirst($finding->category) }}] {{ $finding->description }}
                                 </option>
                             @endforeach
@@ -53,7 +57,7 @@
                         </select>
                         
                         <textarea name="reports[{{ $index }}][custom_finding]" rows="2"
-                            class="w-full border rounded px-3 py-2 custom-finding-{{ $index }} hidden"
+                            class="w-full border rounded px-3 py-2 custom-finding-{{ $index }} {{ ($photo->photoReport && $photo->photoReport->custom_finding && !$photo->photoReport->finding_id) ? '' : 'hidden' }}"
                             placeholder="Enter custom finding">{{ old("reports.$index.custom_finding", $photo->photoReport?->custom_finding) }}</textarea>
                     </div>
 
@@ -66,7 +70,11 @@
                             <option value="">Select a recommendation</option>
                             @foreach($recommendations as $recommendation)
                                 <option value="{{ $recommendation->id }}"
-                                    {{ old("reports.$index.recommendation_id", $photo->photoReport?->recommendation_id) == $recommendation->id ? 'selected' : '' }}>
+                                    @if(old("reports.$index.recommendation_id"))
+                                        {{ old("reports.$index.recommendation_id") == $recommendation->id ? 'selected' : '' }}
+                                    @elseif($photo->photoReport && !$photo->photoReport->custom_recommendation)
+                                        {{ $photo->photoReport->recommendation_id == $recommendation->id ? 'selected' : '' }}
+                                    @endif>
                                     {{ $recommendation->description }}
                                 </option>
                             @endforeach
@@ -74,7 +82,7 @@
                         </select>
                         
                         <textarea name="reports[{{ $index }}][custom_recommendation]" rows="2"
-                            class="w-full border rounded px-3 py-2 custom-recommendation-{{ $index }} hidden"
+                            class="w-full border rounded px-3 py-2 custom-recommendation-{{ $index }} {{ ($photo->photoReport && $photo->photoReport->custom_recommendation && !$photo->photoReport->recommendation_id) ? '' : 'hidden' }}"
                             placeholder="Enter custom recommendation">{{ old("reports.$index.custom_recommendation", $photo->photoReport?->custom_recommendation) }}</textarea>
                     </div>
                 </div>
@@ -177,11 +185,26 @@ document.addEventListener('DOMContentLoaded', function() {
         toggleCustomField(this, 'recommendation');
     });
     
-    // Initialize custom field visibility
+    // Initialize custom field visibility and set 'custom' option if needed
     document.querySelectorAll('.finding-select').forEach(select => {
+        const index = select.dataset.index;
+        const customField = document.querySelector(`.custom-finding-${index}`);
+        
+        // If custom field has value and no standard option is selected, select 'custom'
+        if (customField && customField.value.trim() && !select.value) {
+            select.value = 'custom';
+        }
         toggleCustomField(select, 'finding');
     });
+    
     document.querySelectorAll('.recommendation-select').forEach(select => {
+        const index = select.dataset.index;
+        const customField = document.querySelector(`.custom-recommendation-${index}`);
+        
+        // If custom field has value and no standard option is selected, select 'custom'
+        if (customField && customField.value.trim() && !select.value) {
+            select.value = 'custom';
+        }
         toggleCustomField(select, 'recommendation');
     });
 });

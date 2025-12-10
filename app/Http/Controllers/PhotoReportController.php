@@ -91,7 +91,7 @@ class PhotoReportController extends Controller
         }
 
         $photos = Photo::whereIn('id', $photoIds)
-            ->with('photoReport', 'inspection')
+            ->with(['photoReport.finding', 'photoReport.recommendation', 'inspection'])
             ->get();
 
         // Check if any photo belongs to an approved inspection
@@ -176,6 +176,9 @@ class PhotoReportController extends Controller
             );
         }
 
-        return redirect()->back()->with('success', 'Reports updated successfully.');
+        // Get inspection ID from first photo to redirect properly
+        $firstPhoto = $photos->first();
+        return redirect()->route('photos.index', $firstPhoto->inspection_id)
+            ->with('success', 'Reports updated successfully for ' . count($request->reports) . ' photos.');
     }
 }

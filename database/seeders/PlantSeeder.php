@@ -9,14 +9,23 @@ class PlantSeeder extends Seeder
 {
     public function run(): void
     {
-        Plant::create([
-            'name' => 'Plant 1',
-            'location' => 'Main Processing Unit',
-        ]);
+        $plants = [
+            [
+                'name' => 'Plant 1',
+                'location' => 'Building A, Zone 3',
+                'address' => 'Johor Bahru Industrial Area, Johor',
+                'description' => null,
+            ],
+            [
+                'name' => 'Plant A',
+                'location' => 'Building A, Zone 2',
+                'address' => 'Kuantan Petrochemical Complex, Terengganu',
+                'description' => 'Plant A',
+            ],
+        ];
 
-        Plant::create([
-            'name' => 'Plant 2',
-            'location' => 'Secondary Processing Unit',
-        ]);
+        foreach ($plants as $plant) {
+            Plant::create($plant);
+        }
     }
 }
