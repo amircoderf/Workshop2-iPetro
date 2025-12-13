@@ -35,6 +35,11 @@ class User extends Authenticatable
         return $this->hasMany(Inspection::class, 'manager_id');
     }
 
+    public function activity()
+    {
+        return $this->hasMany(Activity::class, 'user_id');
+    }
+
     public function isAdmin()
     {
         return $this->role === 'admin';

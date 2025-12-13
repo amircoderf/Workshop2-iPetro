@@ -195,6 +195,16 @@ return new class extends Migration
             $table->text('custom_recommendation')->nullable();
             $table->timestamps();
         });
+
+        // Actvity log table
+        Schema::create('activity', function (Blueprint $table) {
+            $table->id();
+            $table->string('action');
+            $table->text('details')->nullable();
+            $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
+            $table->unsignedBigInteger('subject_id')->nullable();
+            $table->timestamps();
+        });
     }
 
     /**
@@ -218,6 +228,7 @@ return new class extends Migration
         Schema::dropIfExists('cache');
         Schema::dropIfExists('sessions');
         Schema::dropIfExists('password_reset_tokens');
+        Schema::dropIfExists('activity');
         Schema::dropIfExists('users');
     }
 };

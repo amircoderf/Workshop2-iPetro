@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Inspection;
 use App\Models\Photo;
+use App\Models\Activity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 use Intervention\Image\Laravel\Facades\Image;
 
 class PhotoController extends Controller
@@ -19,87 +21,97 @@ class PhotoController extends Controller
         return view('photos.index', compact('inspection', 'groupedPhotos'));
     }
 
+    /**
+     * Handle the Batch Drag & Drop Upload
+     * (UPDATED: Accepts nested groups and returns JSON)
+     */
     public function upload(Request $request, Inspection $inspection)
     {
         // Check if inspection is approved
         if ($inspection->status === 'approved') {
-            return back()->with('error', 'Cannot upload photos to approved inspections. Manager must revert to pending first.');
+            return response()->json(['success' => false, 'message' => 'Cannot upload photos to approved inspections.'], 403);
         }
 
+        // 1. Validation: Only require date and photos array
         $request->validate([
-            'photos' => 'required|array|max:3', // Max 3 photos per group
-            'photos.*' => 'image|mimes:jpeg,png,jpg|max:10240',
             'date_taken' => 'required|date',
-            'photo_group' => 'nullable|integer',
-            'upload_type' => 'required|in:new_group,existing_group',
+            'photos'     => 'required|array',
         ]);
 
+        $uploadedCount = 0;
+
         try {
-            $uploadedPhotos = DB::transaction(function () use ($request, $inspection) {
-                $uploadedPhotos = [];
+            DB::transaction(function () use ($request, $inspection, &$uploadedCount) {
                 
-                // Determine the photo group with pessimistic locking to prevent race conditions
-                if ($request->upload_type === 'new_group' || !$request->photo_group) {
-                    $photoGroup = Photo::where('inspection_id', $inspection->id)
-                        ->lockForUpdate()
-                        ->max('photo_group');
-                    $photoGroup = ($photoGroup ?? 0) + 1;
-                    $startPosition = 1;
-                } else {
-                    // Adding to existing group
-                    $photoGroup = $request->photo_group;
-                    $existingCount = Photo::where('inspection_id', $inspection->id)
-                        ->where('photo_group', $photoGroup)
-                        ->lockForUpdate()
-                        ->count();
+                // Loop through the groups sent by the new frontend
+                // Format: photos[GROUP_NUMBER] = [FILE_1, FILE_2...]
+                if ($request->file('photos')) {
+                    foreach ($request->file('photos') as $groupNum => $files) {
                         
-                    if ($existingCount >= 3) {
-                        throw new \Exception('Photo group already has 3 photos (maximum allowed).');
+                        // Skip if for some reason this isn't a valid group
+                        if (!is_array($files)) continue;
+
+                        $position = 1; // Start counting positions for this specific group
+
+                        foreach ($files as $file) {
+                            if (!$file->isValid()) continue;
+
+                            // --- A. FILE NAMING ---
+                            $sanitizedReportNo = preg_replace('/[^a-zA-Z0-9_-]/', '_', $inspection->report_no);
+                            $extension = $file->getClientOriginalExtension();
+                            
+                            // Filename: ReportNo_G{Group}_P{Position}_{Date}_{Random}.jpg
+                            $filename = $sanitizedReportNo . '_G' . $groupNum . '_P' . $position . '_' . date('Ymd_His') . '_' . uniqid() . '.' . $extension;
+                            
+                            // Store the main file
+                            $path = $file->storeAs('inspections/' . $inspection->id, $filename, 'public');
+
+                            // --- B. THUMBNAIL CREATION ---
+                            try {
+                                $img = Image::read($file);
+                                $img->scale(width: 800);
+                                Storage::disk('public')->put(
+                                    'inspections/' . $inspection->id . '/thumb_' . $filename,
+                                    $img->encode()
+                                );
+                            } catch (\Exception $e) {
+                                // If thumbnail fails, we continue silently
+                            }
+
+                            // --- C. SAVE TO DATABASE ---
+                            Photo::create([
+                                'inspection_id' => $inspection->id,
+                                'photo_group'   => $groupNum,
+                                'group_position'=> $position,
+                                'filename'      => $filename,
+                                'path'          => $path,
+                                'date_taken'    => $request->date_taken,
+                                'order'         => ($groupNum * 10) + $position,
+                            ]);
+
+                            $uploadedCount++;
+                            $position++;
+                        }
                     }
-                    
-                    if ($existingCount + count($request->file('photos')) > 3) {
-                        throw new \Exception('Cannot add ' . count($request->file('photos')) . ' photos. Maximum 3 photos per group.');
-                    }
-                    
-                    $startPosition = $existingCount + 1;
                 }
-
-                $position = $startPosition;
-                foreach ($request->file('photos') as $file) {
-                    // Use report_no and photo group/position for filename
-                    $sanitizedReportNo = preg_replace('/[^a-zA-Z0-9_-]/', '_', $inspection->report_no);
-                    $extension = $file->getClientOriginalExtension();
-                    $filename = $sanitizedReportNo . '_G' . $photoGroup . '_P' . $position . '_' . date('Ymd_His') . '.' . $extension;
-                    $path = $file->storeAs('inspections/' . $inspection->id, $filename, 'public');
-
-                    // Create thumbnail
-                    $img = Image::read($file);
-                    $img->scale(width: 800);
-                    Storage::disk('public')->put(
-                        'inspections/' . $inspection->id . '/thumb_' . $filename,
-                        $img->encode()
-                    );
-                    
-                    $photo = Photo::create([
-                        'inspection_id' => $inspection->id,
-                        'photo_group' => $photoGroup,
-                        'group_position' => $position,
-                        'filename' => $filename,
-                        'path' => $path,
-                        'date_taken' => $request->date_taken,
-                        'order' => ($photoGroup * 10) + $position, // For general ordering
-                    ]);
-
-                    $uploadedPhotos[] = $photo;
-                    $position++;
-                }
-
-                return $uploadedPhotos;
             });
 
-            return back()->with('success', count($uploadedPhotos) . ' photos uploaded successfully to Photo Group ' . $uploadedPhotos[0]->photo_group . '.');
+            // Return JSON response (Required for the JS to work)
+            if ($uploadedCount > 0) {
+
+                Activity::create([
+                    'action'     => 'Uploaded Photos',
+                    'details'    => "Uploaded $uploadedCount new photos to Inspection " . $inspection->report_no,
+                    'user_id'    => Auth::id(),
+                    'subject_id' => $inspection->id, 
+                ]);
+                return response()->json(['success' => true, 'message' => "Successfully uploaded $uploadedCount photos."]);
+            }
+            
+            return response()->json(['success' => false, 'message' => 'No valid photos were processed.'], 422);
+
         } catch (\Exception $e) {
-            return back()->with('error', $e->getMessage());
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
     }
 

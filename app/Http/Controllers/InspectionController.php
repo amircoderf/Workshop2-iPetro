@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Inspection;
 use App\Models\Equipment;
 use App\Models\User;
+use App\Models\Activity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -78,6 +79,13 @@ class InspectionController extends Controller
             'manager_id' => Auth::id(),
             'equipment_id' => $validated['equipment_id'],
             'status' => 'draft',
+        ]);
+
+        $activity = Activity::create([
+            'action' => 'Created Inspection',
+            'details' => 'Inspection ' . $reportNo . ' created for equipment ID ' . $equipment->id,
+            'user_id' => Auth::id(),
+            'subject_id' => $inspection->id,
         ]);
 
         return redirect()->route('inspections.show', $inspection)

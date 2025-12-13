@@ -2,14 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Str;
 use App\Models\Photo;
 use App\Models\PhotoReport;
 use App\Models\Finding;
+use App\Models\Activity; // Imported for history logging
 use App\Models\Recommendation;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
 class PhotoReportController extends Controller
 {
+    /**
+     * Show the form for editing a SINGLE photo report.
+     */
     public function edit(Photo $photo)
     {
         // Check if inspection is approved
@@ -20,68 +26,106 @@ class PhotoReportController extends Controller
 
         $findings = Finding::where('is_active', true)->get();
         $recommendations = Recommendation::where('is_active', true)->get();
-        // Load the relationship to prevent N+1 issues or null errors in view
+        
         $photo->load('photoReport'); 
         $photoReport = $photo->photoReport;
         
         return view('photo-reports.edit', compact('photo', 'findings', 'recommendations', 'photoReport'));
     }
 
+    /**
+     * Update a SINGLE photo report (STRICT MODE)
+     */
     public function update(Request $request, Photo $photo)
     {
-        // Check if inspection is approved
         if ($photo->inspection->status === 'approved') {
-            return back()->with('error', 'Cannot edit reports for approved inspections. Manager must revert to pending first.');
+            return back()->with('error', 'Cannot edit reports for approved inspections.');
         }
 
-        $validated = $request->validate([
+        // 1. STRICT VALIDATION
+        $validator = \Validator::make($request->all(), [
             'caption' => 'nullable|string|max:255',
-            'finding_id' => 'nullable|exists:findings,id', // Assumes NULL is sent if "Custom" is selected
+            'finding_id' => 'nullable', 
             'custom_finding' => 'nullable|string',
-            'recommendation_id' => 'nullable|exists:recommendations,id',
+            'recommendation_id' => 'nullable', 
             'custom_recommendation' => 'nullable|string',
         ]);
 
-        // Update photo caption
-        $photo->update(['caption' => $validated['caption']]);
+        // Custom "Complex" Validation Logic
+        $validator->after(function ($validator) use ($request) {
+            // Check Finding
+            $fID = $request->finding_id;
+            $fText = $request->custom_finding;
+            
+            // Fail if: (No Standard ID selected OR "Custom" selected) AND (No Custom Text typed)
+            if ((!$fID || $fID === 'custom') && empty($fText)) {
+                $validator->errors()->add('finding_id', 'Finding is missing! Select a standard finding or type a custom one.');
+            }
 
-        // ---------------------------------------------------------
-        // LOGIC: MUTUAL EXCLUSION
-        // If a Standard ID is chosen, we MUST clear the Custom text.
-        // ---------------------------------------------------------
+            // Check Recommendation
+            $rID = $request->recommendation_id;
+            $rText = $request->custom_recommendation;
 
-        // 1. Handle Findings
-        $findingId = $validated['finding_id'] ?? null;
-        $customFinding = $validated['custom_finding'] ?? null;
+            if ((!$rID || $rID === 'custom') && empty($rText)) {
+                $validator->errors()->add('recommendation_id', 'Recommendation is missing! Select a standard recommendation or type a custom one.');
+            }
+        });
 
-        if ($findingId) {
-            // If user selected a standard finding, ignore/clear custom text
-            $customFinding = null;
+        if ($validator->fails()) {
+            return back()->withErrors($validator)->withInput(); 
         }
 
-        // 2. Handle Recommendations
-        $recommendationId = $validated['recommendation_id'] ?? null;
-        $customRecommendation = $validated['custom_recommendation'] ?? null;
+        // 2. SAVE LOGIC (If validation passes)
+        $photo->update(['caption' => $request->caption]);
 
-        if ($recommendationId) {
-            // If user selected a standard recommendation, ignore/clear custom text
+        // Logic: Mutual Exclusion
+        $findingId = $request->finding_id;
+        $customFinding = $request->custom_finding;
+
+        if ($findingId && $findingId !== 'custom') {
+            $customFinding = null; 
+        } elseif ($findingId === 'custom') {
+            $findingId = null;     
+        }
+
+        $recommendationId = $request->recommendation_id;
+        $customRecommendation = $request->custom_recommendation;
+
+        if ($recommendationId && $recommendationId !== 'custom') {
             $customRecommendation = null;
+        } elseif ($recommendationId === 'custom') {
+            $recommendationId = null;
         }
 
-        // Update or create photo report
         $photo->photoReport()->updateOrCreate(
             ['photo_id' => $photo->id],
             [
-                'finding_id' => $findingId,
-                'custom_finding' => $customFinding,
-                'recommendation_id' => $recommendationId,
+                'finding_id'            => $findingId,
+                'custom_finding'        => $customFinding,
+                'recommendation_id'     => $recommendationId,
                 'custom_recommendation' => $customRecommendation,
             ]
         );
 
+        // Get inspection Report Number for clarity
+        $reportNo = $photo->inspection->report_no ?? 'Unknown Inspection';
+        
+        // Photo number (e.g: 1.1)
+        $photoNum = $photo->photo_group . '.' . $photo->group_position;
+        
+        // --- 2. LOG ACTIVITY (SINGLE EDIT) ---
+        Activity::create([
+            'action'     => 'Updated Report',
+            'details'    => "Updated findings for <strong>Photo {$photoNum}</strong> in Inspection <strong>{$reportNo}</strong>",
+            'user_id'    => Auth::id(),
+            'subject_id' => $photo->id, // Links to the main inspection page
+        ]);
         return back()->with('success', 'Photo report updated successfully.');
     }
 
+    /**
+     * Show the form for editing MULTIPLE photo reports.
+     */
     public function bulkEdit(Request $request)
     {
         $photoIds = $request->input('photo_ids', []);
@@ -94,14 +138,14 @@ class PhotoReportController extends Controller
             ->with(['photoReport.finding', 'photoReport.recommendation', 'inspection'])
             ->get();
 
-        // Check if any photo belongs to an approved inspection
-        $approvedInspection = $photos->first(function($photo) {
-            return $photo->inspection->status === 'approved';
-        });
+        if ($photos->isEmpty()) {
+            return back()->with('error', 'No photos selected.');
+        }
 
+        $approvedInspection = $photos->first(fn($p) => $p->inspection->status === 'approved');
         if ($approvedInspection) {
             return redirect()->route('photos.index', $approvedInspection->inspection)
-                ->with('error', 'Cannot edit reports for approved inspections. Manager must revert to pending first.');
+                ->with('error', 'Cannot edit reports for approved inspections.');
         }
 
         $findings = Finding::where('is_active', true)->get();
@@ -110,57 +154,85 @@ class PhotoReportController extends Controller
         return view('photo-reports.bulk-edit', compact('photos', 'findings', 'recommendations'));
     }
 
+    /**
+     * Update MULTIPLE photo reports (STRICT MODE)
+     */
     public function bulkUpdate(Request $request)
     {
+        // 1. STRICT VALIDATION FOR BULK
         $request->validate([
             'reports' => 'required|array',
             'reports.*.photo_id' => 'required|exists:photos,id',
+            
+            // Validate every single report in the array
+            'reports.*.finding_id' => [
+                function ($attribute, $value, $fail) use ($request) {
+                    // Extract index from attribute name like "reports.0.finding_id"
+                    preg_match('/reports\.(\d+)\.finding_id/', $attribute, $matches);
+                    $index = $matches[1] ?? 0;
+                    
+                    $customText = $request->input("reports.$index.custom_finding");
+                    
+                    if ((!$value || $value === 'custom') && empty($customText)) {
+                        $fail("Photo #".($index+1)." requires a Finding.");
+                    }
+                }
+            ],
+            'reports.*.recommendation_id' => [
+                function ($attribute, $value, $fail) use ($request) {
+                    preg_match('/reports\.(\d+)\.recommendation_id/', $attribute, $matches);
+                    $index = $matches[1] ?? 0;
+                    
+                    $customText = $request->input("reports.$index.custom_recommendation");
+                    
+                    if ((!$value || $value === 'custom') && empty($customText)) {
+                        $fail("Photo #".($index+1)." requires a Recommendation.");
+                    }
+                }
+            ],
         ]);
 
-        // Check if any photo belongs to an approved inspection
+        // Security check
         $photoIds = collect($request->reports)->pluck('photo_id');
         $photos = Photo::whereIn('id', $photoIds)->with('inspection')->get();
-        $approvedPhoto = $photos->first(function($photo) {
-            return $photo->inspection->status === 'approved';
-        });
+        $approvedPhoto = $photos->first(fn($p) => $p->inspection->status === 'approved');
 
         if ($approvedPhoto) {
-            return back()->with('error', 'Cannot edit reports for approved inspections. Manager must revert to pending first.');
+            return back()->with('error', 'Cannot edit reports for approved inspections.');
         }
 
+        // Initialize Array to store updated photo numbers for the log
+        $updatedPhotoNumbers = [];
+
+        // Process Updates
         foreach ($request->reports as $reportData) {
             $photo = Photo::find($reportData['photo_id']);
+            if (!$photo) continue;
+
+            // --- COLLECT PHOTO NUMBER FOR HISTORY LOG ---
+            // Example: 1.1, 1.2
+            $updatedPhotoNumbers[] = $photo->photo_group . '.' . $photo->group_position;
+            // --------------------------------------------
 
             if (isset($reportData['caption'])) {
                 $photo->update(['caption' => $reportData['caption']]);
             }
 
-            // ---------------------------------------------------------
-            // LOGIC: BULK MUTUAL EXCLUSION
-            // ---------------------------------------------------------
-
-            // 1. Determine Finding
+            // Logic: Mutual Exclusion
             $rawFindingId = $reportData['finding_id'] ?? null;
-            
             if ($rawFindingId && $rawFindingId !== 'custom') {
-                // User selected a Standard Finding
                 $findingId = $rawFindingId;
-                $customFinding = null; // FORCE NULL to avoid showing old custom data
+                $customFinding = null;
             } else {
-                // User selected "Custom" or nothing
                 $findingId = null;
                 $customFinding = $reportData['custom_finding'] ?? null;
             }
 
-            // 2. Determine Recommendation
             $rawRecId = $reportData['recommendation_id'] ?? null;
-
             if ($rawRecId && $rawRecId !== 'custom') {
-                // User selected a Standard Recommendation
                 $recommendationId = $rawRecId;
-                $customRecommendation = null; // FORCE NULL
+                $customRecommendation = null;
             } else {
-                // User selected "Custom" or nothing
                 $recommendationId = null;
                 $customRecommendation = $reportData['custom_recommendation'] ?? null;
             }
@@ -168,17 +240,43 @@ class PhotoReportController extends Controller
             $photo->photoReport()->updateOrCreate(
                 ['photo_id' => $photo->id],
                 [
-                    'finding_id' => $findingId,
-                    'custom_finding' => $customFinding,
-                    'recommendation_id' => $recommendationId,
+                    'finding_id'            => $findingId,
+                    'custom_finding'        => $customFinding,
+                    'recommendation_id'     => $recommendationId,
                     'custom_recommendation' => $customRecommendation,
                 ]
             );
         }
 
-        // Get inspection ID from first photo to redirect properly
         $firstPhoto = $photos->first();
+        $reportNo = $firstPhoto->inspection->report_no ?? 'Unknown Inspection';
+
+        // --- ACTIVITY LOG (BULK - SPECIFIC) ---
+        
+        $count = count($updatedPhotoNumbers);
+        
+        // Logic to format the list neatly
+        if ($count <= 3) {
+            // List all photos if few
+            $photoListStr = implode(', ', $updatedPhotoNumbers);
+            $detailsText = "Updated findings for <strong>Photos {$photoListStr}</strong> in Inspection <strong>{$reportNo}</strong>";
+        } else {
+            // Summarize if many
+            $firstThree = array_slice($updatedPhotoNumbers, 0, 3);
+            $othersCount = $count - 3;
+            $photoListStr = implode(', ', $firstThree);
+            $detailsText = "Updated findings for <strong>Photos {$photoListStr} and {$othersCount} others</strong> in Inspection <strong>{$reportNo}</strong>";
+        }
+
+        Activity::create([
+            'action'     => 'Bulk Updated Reports',
+            'details'    => $detailsText,
+            'user_id'    => Auth::id(),
+            'subject_id' => $firstPhoto->inspection_id,
+        ]);
+        // --------------------------------------
+
         return redirect()->route('photos.index', $firstPhoto->inspection_id)
-            ->with('success', 'Reports updated successfully for ' . count($request->reports) . ' photos.');
+            ->with('success', 'Reports updated successfully.');
     }
 }
