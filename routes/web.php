@@ -29,7 +29,7 @@ Route::middleware(['auth'])->group(function () {
         
         return view('dashboard', $data);
     })->name('dashboard');
-
+    
     // Inspections
     Route::resource('inspections', InspectionController::class);
 
