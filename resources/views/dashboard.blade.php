@@ -46,7 +46,31 @@
         <p class="text-gray-600 mt-2">Manage users, plants, equipment, and inspection libraries</p>
     </div>
     {{-- ... Admin Quick Actions (omitted for brevity) ... --}}
-
+    <div>
+        <h2 class="text-xl font-semibold text-gray-800 mb-4">Quick Actions</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <a href="{{ route('users.index') }}" class="bg-purple-50 hover:bg-purple-100 border-2 border-purple-200 rounded-lg p-6">
+                <i class="fas fa-users text-3xl text-purple-600 mb-3"></i>
+                <h3 class="font-semibold text-gray-900">Manage Users</h3>
+                <p class="text-sm text-gray-600 mt-1">Add or edit managers and inspectors</p>
+            </a>
+            <a href="{{ route('plants.index') }}" class="bg-blue-50 hover:bg-blue-100 border-2 border-blue-200 rounded-lg p-6">
+                <i class="fas fa-industry text-3xl text-blue-600 mb-3"></i>
+                <h3 class="font-semibold text-gray-900">Manage Plants</h3>
+                <p class="text-sm text-gray-600 mt-1">Configure plant locations</p>
+            </a>
+            <a href="{{ route('equipment.index') }}" class="bg-green-50 hover:bg-green-100 border-2 border-green-200 rounded-lg p-6">
+                <i class="fas fa-cogs text-3xl text-green-600 mb-3"></i>
+                <h3 class="font-semibold text-gray-900">Manage Equipment</h3>
+                <p class="text-sm text-gray-600 mt-1">Add and configure equipment</p>
+            </a>
+            <a href="{{ route('findings.index') }}" class="bg-orange-50 hover:bg-orange-100 border-2 border-orange-200 rounded-lg p-6">
+                <i class="fas fa-book text-3xl text-orange-600 mb-3"></i>
+                <h3 class="font-semibold text-gray-900">Inspection Libraries</h3>
+                <p class="text-sm text-gray-600 mt-1">Manage findings and recommendations</p>
+            </a>
+        </div>
+    </div>
 @else
     <div class="mb-6">
         <h1 class="text-3xl font-bold text-gray-900">Inspection Dashboard</h1>
