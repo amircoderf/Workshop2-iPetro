@@ -202,7 +202,7 @@
             Management Actions
         @endif
     </h3>
-    <div class="flex space-x-4">
+    <div class="flex flex-wrap gap-4">
         @if(Auth::user()->isInspector())
             {{-- Inspector can submit draft or resubmit rejected inspection --}}
             @if(in_array($inspection->status, ['draft', 'rejected']))
@@ -222,49 +222,63 @@
             @endif
             
             @if($inspection->status === 'rejected')
-                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-2 rounded">
-                    <i class="fas fa-exclamation-triangle mr-2"></i>
-                    This inspection was rejected by the manager. Please review and resubmit.
+                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-2 rounded space-y-1">
+                    <div>
+                        <i class="fas fa-exclamation-triangle mr-2"></i>
+                        This inspection was rejected by the manager. Please review and resubmit.
+                    </div>
+                    @if($inspection->rejection_reason)
+                        <div class="text-sm text-red-700 mt-1">
+                            <strong>Reason:</strong> {{ $inspection->rejection_reason }}
+                        </div>
+                    @endif
                 </div>
             @endif
         @endif
         
         @if(Auth::user()->isManager())
-            {{-- Manager can approve or reject pending inspections --}}
-            @if($inspection->status === 'pending')
-                <form method="POST" action="{{ route('inspections.update', $inspection) }}" 
-                    onsubmit="return confirm('Are you sure you want to approve this inspection?')"
-                    class="inline">
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="status" value="approved">
-                    <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
-                        <i class="fas fa-check-circle mr-2"></i>Approve
-                    </button>
-                </form>
-                
-                <form method="POST" action="{{ route('inspections.update', $inspection) }}" 
-                    onsubmit="return confirm('Are you sure you want to reject this inspection? The inspector will need to revise and resubmit.')"
-                    class="inline">
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="status" value="rejected">
-                    <button type="submit" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
-                        <i class="fas fa-times-circle mr-2"></i>Reject
-                    </button>
-                </form>
+            @if(in_array($inspection->status, ['pending', 'rejected']))
+                <div>
+                    <form method="POST" action="{{ route('inspections.update', $inspection) }}">
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="status" value="approved">
+                        <button type="submit" 
+                            onclick="return confirm('Are you sure you want to approve this inspection?')"
+                            class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+                            <i class="fas fa-check-circle mr-2"></i>Approve
+                        </button>
+                    </form>
+
+                </div>
+
+                <div>
+                    <form method="POST" action="{{ route('inspections.update', $inspection) }}">
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="status" value="rejected">
+                        <textarea name="rejection_reason" required
+                            class="w-full border rounded px-2 py-1 text-sm mb-2"
+                            placeholder="Enter reason for rejection"></textarea>
+                        <button type="submit" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
+                            <i class="fas fa-times-circle mr-2"></i>Reject
+                        </button>
+                    </form>
+                </div>
             @endif
 
-            <form method="POST" action="{{ route('inspections.destroy', $inspection) }}" 
-                onsubmit="return confirm('Are you sure you want to delete this inspection? All photos and reports will be deleted.')"
-                class="inline">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">
-                    <i class="fas fa-trash mr-2"></i>Delete
-                </button>
-            </form>
+            <div>
+                <form method="POST" action="{{ route('inspections.destroy', $inspection) }}"
+                    onsubmit="return confirm('Are you sure you want to delete this inspection? All photos and reports will be deleted.')">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">
+                        <i class="fas fa-trash mr-2"></i>Delete
+                    </button>
+                </form>
+            </div>
         @endif
+
     </div>
 </div>
 @endsection

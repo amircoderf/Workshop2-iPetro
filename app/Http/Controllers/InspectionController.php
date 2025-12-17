@@ -100,45 +100,76 @@ class InspectionController extends Controller
     }
 
     public function update(Request $request, Inspection $inspection)
-    {
-        $validated = $request->validate([
-            'status' => 'nullable|in:draft,pending,approved,rejected',
-        ]);
+{
+    $validated = $request->validate([
+        'status' => 'nullable|in:draft,pending,approved,rejected',
+        'rejection_reason' => 'required_if:status,rejected|nullable|string|max:1000',
+    ]);
 
-        if (isset($validated['status'])) {
-            $user = Auth::user();
-            $newStatus = $validated['status'];
-            
-            // Workflow validation
-            // Inspector can: draft -> pending (submit for review)
-            // Manager can: pending -> approved/rejected, rejected -> pending (resubmit)
-            
-            if ($user->isInspector()) {
-                // Inspectors can only submit (draft -> pending) or resubmit (rejected -> pending)
-                if ($inspection->status === 'draft' && $newStatus === 'pending') {
-                    $inspection->update(['status' => $newStatus]);
-                    return back()->with('success', 'Inspection submitted for manager review.');
-                } elseif ($inspection->status === 'rejected' && $newStatus === 'pending') {
-                    $inspection->update(['status' => $newStatus]);
-                    return back()->with('success', 'Inspection resubmitted for manager review.');
-                } else {
-                    return back()->with('error', 'Invalid status change. You can only submit inspections for review.');
+    if (isset($validated['status'])) {
+        $user = Auth::user();
+        $newStatus = $validated['status'];
+
+        // Inspector workflow
+        if ($user->isInspector()) {
+            if (($inspection->status === 'draft' || $inspection->status === 'rejected') && $newStatus === 'pending') {
+                $inspection->update([
+                    'status' => $newStatus,
+                    'rejection_reason' => null, // clear reason on resubmit
+                ]);
+                return back()->with('success', 'Inspection submitted for manager review.');
+            } else {
+                return back()->with('error', 'Invalid status change. You can only submit inspections for review.');
+            }
+        } 
+        
+        // Manager workflow
+        elseif ($user->isManager()) {
+             if (
+                  in_array($inspection->status, ['pending', 'rejected']) &&
+                  in_array($newStatus, ['approved', 'rejected'])
+                ) {
+
+                // If rejecting, save/update reason
+                if ($newStatus === 'rejected') {
+                    $inspection->update([
+                    'status' => 'rejected',
+                    'rejection_reason' => $validated['rejection_reason'] ?? $inspection->rejection_reason,
+                    ]);
+                    $message = 'Inspection rejected. Inspector can revise and resubmit.';
+                } 
+                // If approving (even from rejected)
+                else {
+                    $inspection->update([
+                    'status' => 'approved',
+                    'rejection_reason' => null, // clear old rejection reason
+                ]);
+
+                    $message = 'Inspection approved successfully.';
                 }
-            } elseif ($user->isManager()) {
-                // Managers can approve or reject pending inspections
-                if ($inspection->status === 'pending' && in_array($newStatus, ['approved', 'rejected'])) {
-                    $inspection->update(['status' => $newStatus]);
-                    $message = $newStatus === 'approved' ? 'Inspection approved successfully.' : 'Inspection rejected. Inspector can revise and resubmit.';
-                    return back()->with('success', $message);
-                } else {
-                    $inspection->update(['status' => $newStatus]);
-                    return back()->with('success', 'Inspection status updated successfully.');
-                }
+
+
+                return back()->with('success', $message);
+            }
+
+            // Optional: allow other status changes (e.g., revert rejected -> pending and approved -> pending)
+            elseif  ( in_array($inspection->status, ['rejected', 'approved']) &&
+                    $newStatus === 'pending'
+                    ) {
+                $inspection->update([
+                    'status' => $newStatus,
+                    'rejection_reason' => null, // clear reason when resubmitted
+                ]);
+                return back()->with('success', 'Inspection resubmitted for review.');
+            }
+            else {
+                return back()->with('error', 'Invalid status change for manager.');
             }
         }
-
-        return back();
     }
+
+    return back();
+}
 
     public function destroy(Inspection $inspection)
     {
