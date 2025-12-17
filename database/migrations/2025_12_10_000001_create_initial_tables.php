@@ -149,6 +149,7 @@ return new class extends Migration
             $table->foreignId('manager_id')->nullable()->constrained('users')->onDelete('set null');
             $table->foreignId('equipment_id')->constrained()->onDelete('cascade');
             $table->enum('status', ['draft', 'pending', 'approved', 'rejected'])->default('draft');
+            $table->text('rejection_reason')->nullable();
             $table->timestamps();
         });
 

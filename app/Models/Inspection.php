@@ -8,7 +8,7 @@ class Inspection extends Model
 {
     protected $fillable = [
         'report_no', 'report_date', 'due_date', 
-        'inspector_id', 'manager_id', 'equipment_id', 'status'
+        'inspector_id', 'manager_id', 'equipment_id', 'status', 'rejection_reason'
     ];
 
     protected function casts(): array

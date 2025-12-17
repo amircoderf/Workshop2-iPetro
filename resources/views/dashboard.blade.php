@@ -12,7 +12,7 @@
     $user = Auth::user();
     
     // Default values
-    $pending = 0; $approved = 0; $rejected = 0; $total = 0;
+    $draft = 0; $approved = 0; $rejected = 0; $pending = 0; $total = 0;
 
     if($user->isManager()) {
         // MANAGER LOGIC
@@ -27,7 +27,8 @@
         // INSPECTOR LOGIC
         if($user->relationLoaded('inspectionsAsInspector') || method_exists($user, 'inspectionsAsInspector')) {
             $inspections = $user->inspectionsAsInspector; 
-            $pending   = $inspections->where('status', 'draft')->count();
+            $draft     = $inspections->where('status', 'draft')->count();     // Assignments
+            $pending   = $inspections->where('status', 'pending')->count();   // Submitted / waiting
             $approved  = $inspections->where('status', 'approved')->count();
             $rejected  = $inspections->where('status', 'rejected')->count();
             $total     = $inspections->count();
@@ -53,7 +54,7 @@
         <p class="text-gray-600 mt-2">{{ Auth::user()->isManager() ? 'Review and approve inspections' : 'Create and manage your inspections' }}</p>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+    <div class="grid grid-cols-1 md:grid-cols-2 {{ Auth::user()->isManager() ? 'lg:grid-cols-4' : 'lg:grid-cols-5' }} gap-6 mb-8">
         <div class="bg-white rounded-lg shadow p-6 border-l-4 border-blue-500">
             <div class="flex items-center justify-between">
                 <div>
@@ -66,10 +67,24 @@
             </div>
         </div>
 
+        @if(!Auth::user()->isManager())
+    <div class="bg-white rounded-lg shadow p-6 border-l-4 border-blue-500">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-gray-500 text-sm font-medium">Unfinished Assignments</p>
+                <p class="text-3xl font-bold text-gray-800">{{ $draft }}</p>
+            </div>
+            <div class="p-3 bg-purple-100 rounded-full">
+                <i class="fas fa-tasks text-2xl text-purple-600"></i>
+            </div>
+        </div>
+    </div>
+@endif
+
         <div class="bg-white rounded-lg shadow p-6 border-l-4 border-yellow-400">
             <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-gray-500 text-sm font-medium">{{ Auth::user()->isManager() ? 'Pending Reviews' : 'Draft' }}</p>
+                    <p class="text-gray-500 text-sm font-medium">{{ Auth::user()->isManager() ? 'Pending Reviews' : 'Pending to be reviewed' }}</p>
                     <p class="text-3xl font-bold text-gray-800">{{ $pending }}</p>
                 </div>
                 <div class="p-3 bg-yellow-100 rounded-full">
@@ -227,7 +242,7 @@
             // 2. Define Default Data
             let chartLabels = ['Pending', 'Approved', 'Rejected'];
             let chartData = [pending, approved, rejected];
-            let chartColors = ['#FACC15', '#22C55E', '#EF4444']; // Yellow, Green, Red
+            let chartColors = ['#FACC15', '#22C55E', '#EF4444'];
 
             // 3. CHECK: Are all statuses zero?
             // If yes, we force a "Placeholder" ring so the chart isn't invisible.

@@ -224,9 +224,9 @@
                     @endif
 
                     @if(Auth::user()->isInspector())
-                        <a href="{{ route('inspections.index') }}?status=draft" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'draft' ? 'active' : '' }}" title="Draft - Working on it">
+                        <a href="{{ route('inspections.index') }}?status=draft" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'draft' ? 'active' : '' }}" title="Unfinished Assignments - Working on it">
                             <i class="fas fa-file-alt w-6 text-center"></i>
-                            <span class="ml-3 sidebar-text">Draft</span>
+                            <span class="ml-3 sidebar-text">Unfinished Assignments</span>
                         </a>
 
                         <a href="{{ route('inspections.index') }}?status=pending" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request('status') == 'pending' ? 'active' : '' }}" title="Pending - Awaiting manager decision">
