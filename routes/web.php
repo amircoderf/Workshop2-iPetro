@@ -1,6 +1,7 @@
 <?php
 // routes/web.php
 use App\Http\Controllers\EquipmentController;
+use App\Http\Controllers\ManagerInspectorController;
 use App\Http\Controllers\FindingController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\PhotoController;
@@ -29,7 +30,13 @@ Route::middleware(['auth'])->group(function () {
         
         return view('dashboard', $data);
     })->name('dashboard');
-    
+
+    // Manager-Only: Inspector Management
+    Route::prefix('manager')->group(function () {
+        Route::get('/inspectors', [ManagerInspectorController::class, 'index'])->name('inspectors.index');
+        Route::get('/inspectors/{inspector}', [ManagerInspectorController::class, 'show'])->name('inspectors.show');
+    });
+
     // Inspections
     Route::resource('inspections', InspectionController::class);
 

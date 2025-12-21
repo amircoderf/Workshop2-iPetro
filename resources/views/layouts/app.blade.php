@@ -221,6 +221,11 @@
                             <i class="fas fa-times-circle w-6 text-center"></i>
                             <span class="ml-3 sidebar-text">Rejected</span>
                         </a>
+
+                        <a href="{{ route('inspectors.index') }}" class="sidebar-link flex items-center px-4 py-3 rounded-lg mb-1 {{ request()->routeIs('inspectors.*') ? 'active' : '' }}" title="Inspectors">
+                            <i class="fas fa-user w-6 text-center"></i>
+                            <span class="ml-3 sidebar-text">Inspectors</span>
+                        </a>
                     @endif
 
                     @if(Auth::user()->isInspector())

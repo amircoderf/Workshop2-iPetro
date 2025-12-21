@@ -184,4 +184,5 @@ class InspectionController extends Controller
         return redirect()->route('inspections.index')
             ->with('success', 'Inspection deleted successfully.');
     }
+
 }
