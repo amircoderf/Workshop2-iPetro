@@ -157,6 +157,9 @@ class PhotoReportController extends Controller
     /**
      * Update MULTIPLE photo reports (STRICT MODE)
      */
+    /**
+     * Update MULTIPLE photo reports (STRICT MODE)
+     */
     public function bulkUpdate(Request $request)
     {
         // 1. STRICT VALIDATION FOR BULK
@@ -167,10 +170,8 @@ class PhotoReportController extends Controller
             // Validate every single report in the array
             'reports.*.finding_id' => [
                 function ($attribute, $value, $fail) use ($request) {
-                    // Extract index from attribute name like "reports.0.finding_id"
                     preg_match('/reports\.(\d+)\.finding_id/', $attribute, $matches);
                     $index = $matches[1] ?? 0;
-                    
                     $customText = $request->input("reports.$index.custom_finding");
                     
                     if ((!$value || $value === 'custom') && empty($customText)) {
@@ -182,7 +183,6 @@ class PhotoReportController extends Controller
                 function ($attribute, $value, $fail) use ($request) {
                     preg_match('/reports\.(\d+)\.recommendation_id/', $attribute, $matches);
                     $index = $matches[1] ?? 0;
-                    
                     $customText = $request->input("reports.$index.custom_recommendation");
                     
                     if ((!$value || $value === 'custom') && empty($customText)) {
@@ -192,9 +192,10 @@ class PhotoReportController extends Controller
             ],
         ]);
 
-        // Security check
+        // Security check & Eager Load 'photoReport' to compare values
         $photoIds = collect($request->reports)->pluck('photo_id');
-        $photos = Photo::whereIn('id', $photoIds)->with('inspection')->get();
+        $photos = Photo::whereIn('id', $photoIds)->with(['inspection', 'photoReport'])->get();
+        
         $approvedPhoto = $photos->first(fn($p) => $p->inspection->status === 'approved');
 
         if ($approvedPhoto) {
@@ -206,77 +207,117 @@ class PhotoReportController extends Controller
 
         // Process Updates
         foreach ($request->reports as $reportData) {
-            $photo = Photo::find($reportData['photo_id']);
+            $photo = $photos->find($reportData['photo_id']); // Get from loaded collection
             if (!$photo) continue;
 
-            // --- COLLECT PHOTO NUMBER FOR HISTORY LOG ---
-            // Example: 1.1, 1.2
-            $updatedPhotoNumbers[] = $photo->photo_group . '.' . $photo->group_position;
-            // --------------------------------------------
+            // ---------------------------------------------------------
+            // 1. DETERMINE NEW VALUES
+            // ---------------------------------------------------------
+            $newCaption = $reportData['caption'] ?? null;
 
-            if (isset($reportData['caption'])) {
-                $photo->update(['caption' => $reportData['caption']]);
-            }
-
-            // Logic: Mutual Exclusion
+            // Logic: Finding Mutual Exclusion
             $rawFindingId = $reportData['finding_id'] ?? null;
             if ($rawFindingId && $rawFindingId !== 'custom') {
-                $findingId = $rawFindingId;
-                $customFinding = null;
+                $newFindingId = $rawFindingId;
+                $newCustomFinding = null;
             } else {
-                $findingId = null;
-                $customFinding = $reportData['custom_finding'] ?? null;
+                $newFindingId = null;
+                $newCustomFinding = $reportData['custom_finding'] ?? null;
             }
 
+            // Logic: Recommendation Mutual Exclusion
             $rawRecId = $reportData['recommendation_id'] ?? null;
             if ($rawRecId && $rawRecId !== 'custom') {
-                $recommendationId = $rawRecId;
-                $customRecommendation = null;
+                $newRecId = $rawRecId;
+                $newCustomRec = null;
             } else {
-                $recommendationId = null;
-                $customRecommendation = $reportData['custom_recommendation'] ?? null;
+                $newRecId = null;
+                $newCustomRec = $reportData['custom_recommendation'] ?? null;
             }
+
+            // ---------------------------------------------------------
+            // 2. COMPARE WITH EXISTING DB DATA (Detect Changes)
+            // ---------------------------------------------------------
+            $isChanged = false;
+            $currentReport = $photo->photoReport;
+
+            // Check Caption Change
+            if ((string)$photo->caption !== (string)$newCaption) {
+                $isChanged = true;
+            }
+
+            // Check Report Fields Change
+            if (!$currentReport) {
+                // If no report existed, we are creating one -> It's a change
+                $isChanged = true;
+            } else {
+                // Use loose comparison (!=) to handle string vs integer IDs
+                if (
+                    $currentReport->finding_id != $newFindingId ||
+                    (string)$currentReport->custom_finding !== (string)$newCustomFinding ||
+                    $currentReport->recommendation_id != $newRecId ||
+                    (string)$currentReport->custom_recommendation !== (string)$newCustomRec
+                ) {
+                    $isChanged = true;
+                }
+            }
+
+            // ---------------------------------------------------------
+            // 3. UPDATE DATABASE
+            // ---------------------------------------------------------
+            $photo->update(['caption' => $newCaption]);
 
             $photo->photoReport()->updateOrCreate(
                 ['photo_id' => $photo->id],
                 [
-                    'finding_id'            => $findingId,
-                    'custom_finding'        => $customFinding,
-                    'recommendation_id'     => $recommendationId,
-                    'custom_recommendation' => $customRecommendation,
+                    'finding_id'            => $newFindingId,
+                    'custom_finding'        => $newCustomFinding,
+                    'recommendation_id'     => $newRecId,
+                    'custom_recommendation' => $newCustomRec,
                 ]
             );
-        }
 
-        $firstPhoto = $photos->first();
-        $reportNo = $firstPhoto->inspection->report_no ?? 'Unknown Inspection';
+            // ---------------------------------------------------------
+            // 4. ADD TO LOG ONLY IF CHANGED
+            // ---------------------------------------------------------
+            if ($isChanged) {
+                // Collect Photo Number (e.g., 3.1)
+                $updatedPhotoNumbers[] = $photo->photo_group . '.' . $photo->group_position;
+            }
+        }
 
         // --- ACTIVITY LOG (BULK - SPECIFIC) ---
-        
-        $count = count($updatedPhotoNumbers);
-        
-        // Logic to format the list neatly
-        if ($count <= 3) {
-            // List all photos if few
-            $photoListStr = implode(', ', $updatedPhotoNumbers);
-            $detailsText = "Updated findings for <strong>Photos {$photoListStr}</strong> in Inspection <strong>{$reportNo}</strong>";
-        } else {
-            // Summarize if many
-            $firstThree = array_slice($updatedPhotoNumbers, 0, 3);
-            $othersCount = $count - 3;
-            $photoListStr = implode(', ', $firstThree);
-            $detailsText = "Updated findings for <strong>Photos {$photoListStr} and {$othersCount} others</strong> in Inspection <strong>{$reportNo}</strong>";
+        // Only log if changes were actually made
+        if (!empty($updatedPhotoNumbers)) {
+            $firstPhoto = $photos->first();
+            $reportNo = $firstPhoto->inspection->report_no ?? 'Unknown Inspection';
+            $count = count($updatedPhotoNumbers);
+            
+            // Logic to format the list neatly
+            if ($count <= 3) {
+                // List all photos if few (e.g., "3.1, 3.2")
+                $photoListStr = implode(', ', $updatedPhotoNumbers);
+                $detailsText = "Updated findings for <strong>Photos {$photoListStr}</strong> in Inspection <strong>{$reportNo}</strong>";
+            } else {
+                // Summarize if many (e.g., "3.1, 3.2, 3.3 and 2 others")
+                $firstThree = array_slice($updatedPhotoNumbers, 0, 3);
+                $othersCount = $count - 3;
+                $photoListStr = implode(', ', $firstThree);
+                $detailsText = "Updated findings for <strong>Photos {$photoListStr} and {$othersCount} others</strong> in Inspection <strong>{$reportNo}</strong>";
+            }
+
+            Activity::create([
+                'action'     => 'Bulk Updated Reports',
+                'details'    => $detailsText,
+                'user_id'    => Auth::id(),
+                'subject_id' => $firstPhoto->inspection_id,
+            ]);
+            
+            return redirect()->route('photos.index', $firstPhoto->inspection_id)
+                ->with('success', 'Reports updated successfully.');
         }
 
-        Activity::create([
-            'action'     => 'Bulk Updated Reports',
-            'details'    => $detailsText,
-            'user_id'    => Auth::id(),
-            'subject_id' => $firstPhoto->inspection_id,
-        ]);
-        // --------------------------------------
-
-        return redirect()->route('photos.index', $firstPhoto->inspection_id)
-            ->with('success', 'Reports updated successfully.');
+        // If no changes were detected
+        return back()->with('info', 'No changes were detected.');
     }
 }

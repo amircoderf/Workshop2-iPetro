@@ -134,23 +134,38 @@
                 
                 return $hasFinding && $hasRec;
             });
-            
+                
             $statusColor = $isGroupComplete ? 'green' : 'red';
             $statusText = $isGroupComplete ? 'Complete (Ready)' : 'Incomplete (Photos Missing Data)';
         @endphp
         
         <div class="border-4 border-{{ $statusColor }}-200 rounded-lg p-4 bg-{{ $statusColor }}-50 group-container">
+            {{-- Header Section --}}
             <div class="flex justify-between items-center mb-4">
+                {{-- Left Side: Title and Status --}}
                 <div>
-                    <h4 class="text-lg font-bold text-{{ $statusColor }}-800">
+                    <h4 class="t    ext-lg font-bold text-{{ $statusColor }}-800">
                         <i class="fas fa-layer-group mr-2"></i>Photo Group {{ $groupNumber }}
                     </h4>
                     <span class="text-xs font-bold text-{{ $statusColor }}-600 uppercase tracking-wide">
                         <i class="fas fa-{{ $isGroupComplete ? 'check-circle' : 'times-circle' }}"></i> {{ $statusText }}
                     </span>
                 </div>
+
+                {{-- Right Side: Bulk Edit Button (NEW CODE) --}}
+                @if($inspection->status !== 'approved')
+                    @php
+                        // Get all photo IDs in this group and join them with commas (e.g., "1,2,3")
+                        $groupIds = $photos->pluck('id')->implode(',');
+                    @endphp
+                    
+                    <a href="{{ route('photo-reports.bulk-edit', ['photo_ids' => $groupIds]) }}" 
+                    class="bg-indigo-600 text-white px-4 py-2 rounded shadow hover:bg-indigo-700 transition text-sm font-bold flex items-center">
+                        <i class="fas fa-pen-to-square mr-2"></i> Edit Group Findings
+                    </a>
+                @endif
             </div>
-            
+            {{-- Photos Grid --}}            
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 @foreach($photos as $photo)
                 

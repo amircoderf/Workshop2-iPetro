@@ -21,7 +21,9 @@
                 <!-- Photo Preview -->
                 <div>
                     <img src="{{ $photo->url }}" alt="Photo" class="w-full rounded mb-2">
-                    <p class="text-sm text-gray-600 text-center">Photo {{ $index + 1 }}</p>
+                    <p class="text-sm text-gray-600 text-center font-bold">
+                        Photo {{ $photo->photo_group }}.{{ $photo->group_position }}
+                    </p>
                 </div>
 
                 <!-- Form Fields -->
@@ -29,7 +31,7 @@
                     <input type="hidden" name="reports[{{ $index }}][photo_id]" value="{{ $photo->id }}">
 
                     <div class="mb-4">
-                        <label class="block text-gray-700 font-bold mb-2">Caption</label>
+                        <label class="block text-gray-700 font-bold mb-2">Caption (Optional)</label>
                         <input type="text" name="reports[{{ $index }}][caption]" 
                             value="{{ old("reports.$index.caption", $photo->caption) }}"
                             class="w-full border rounded px-3 py-2">
@@ -50,7 +52,7 @@
                                     @elseif($photo->photoReport && !$photo->photoReport->custom_finding)
                                         {{ $photo->photoReport->finding_id == $finding->id ? 'selected' : '' }}
                                     @endif>
-                                    [{{ ucfirst($finding->category) }}] {{ $finding->description }}
+                                    {{ $finding->description }}
                                 </option>
                             @endforeach
                             <option value="custom">Other (Custom)</option>
@@ -75,7 +77,7 @@
                                     @elseif($photo->photoReport && !$photo->photoReport->custom_recommendation)
                                         {{ $photo->photoReport->recommendation_id == $recommendation->id ? 'selected' : '' }}
                                     @endif>
-                                    {{ $recommendation->description }}
+                                    {{ $recommendation->description }}  
                                 </option>
                             @endforeach
                             <option value="custom">Other (Custom)</option>
@@ -180,7 +182,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             
             return null;
-        }
+        }       
     }).on('change', function() {
         toggleCustomField(this, 'recommendation');
     });
