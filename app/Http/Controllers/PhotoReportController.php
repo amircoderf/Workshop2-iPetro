@@ -313,8 +313,7 @@ class PhotoReportController extends Controller
                 'subject_id' => $firstPhoto->inspection_id,
             ]);
             
-            return redirect()->route('photos.index', $firstPhoto->inspection_id)
-                ->with('success', 'Reports updated successfully.');
+            return back()->with('success', 'Reports updated successfully.');
         }
 
         // If no changes were detected
