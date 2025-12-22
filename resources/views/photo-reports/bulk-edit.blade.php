@@ -4,9 +4,12 @@
 
 @section('content')
 <div class="mb-6">
-    <button onclick="history.back()" class="text-blue-600 hover:text-blue-800">
-        <i class="fas fa-arrow-left mr-2"></i>Back
-    </button>
+    {{-- Get inspection ID from the first photo --}}
+    @php $inspectionId = $photos->first()->inspection_id; @endphp
+
+    <a href="{{ route('photos.index', $inspectionId) }}" class="text-blue-600 hover:text-blue-800 font-bold inline-flex items-center">
+        <i class="fas fa-arrow-left mr-2"></i>Back to Photos
+    </a>
 </div>
 
 <div class="bg-white rounded-lg shadow p-6">
@@ -93,10 +96,10 @@
         @endforeach
 
         <div class="flex justify-between mt-6">
-            <button type="button" onclick="history.back()" 
-                class="bg-gray-500 text-white px-6 py-2 rounded hover:bg-gray-600">
-                Cancel
-            </button>
+            <a href="{{ route('photos.index', $inspectionId) }}" 
+                class="bg-gray-500 text-white px-6 py-2 rounded hover:bg-gray-600 inline-block text-center">
+                    Cancel
+                </a>
             <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">
                 <i class="fas fa-save mr-2"></i>Save All Changes
             </button>
