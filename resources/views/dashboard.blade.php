@@ -258,22 +258,23 @@
         document.addEventListener('DOMContentLoaded', function () {
             const ctx = document.getElementById('inspectionChart').getContext('2d');
             
-            // 1. Get PHP Variables
+            // 1. Get PHP Variables (Added 'draft')
+            let draft = {{ $draft }};
             let pending = {{ $pending }};
             let approved = {{ $approved }};
             let rejected = {{ $rejected }};
             
-            // 2. Define Default Data
-            let chartLabels = ['Pending', 'Approved', 'Rejected'];
-            let chartData = [pending, approved, rejected];
-            let chartColors = ['#FACC15', '#22C55E', '#EF4444'];
+            // 2. Define Default Data (Added 'Unfinished Assignments' with Purple color)
+            let chartLabels = ['Unfinished Assignments', 'Pending', 'Approved', 'Rejected'];
+            let chartData = [draft, pending, approved, rejected];
+            let chartColors = ['#9333ea', '#FACC15', '#22C55E', '#EF4444']; // Purple, Yellow, Green, Red
 
-            // 3. CHECK: Are all statuses zero?
+            // 3. CHECK: Are all statuses zero? (Added 'draft === 0')
             // If yes, we force a "Placeholder" ring so the chart isn't invisible.
-            if (pending === 0 && approved === 0 && rejected === 0) {
-                chartLabels = ['Draft / No Status']; // You can name this whatever you want
+            if (draft === 0 && pending === 0 && approved === 0 && rejected === 0) {
+                chartLabels = ['Draft / No Status']; 
                 chartData = [1]; // Dummy value to make the ring appear
-                chartColors = ['#E5E7EB']; // Light Gray (Tailwind gray-200)
+                chartColors = ['#E5E7EB']; // Light Gray
             }
 
             // 4. Render Chart

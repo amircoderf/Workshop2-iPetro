@@ -54,7 +54,7 @@ Route::middleware(['auth'])->group(function () {
     Route::put('photos/{photo}/report', [PhotoReportController::class, 'update'])->name('photo-reports.update');
     Route::get('photo-reports/bulk-edit', [PhotoReportController::class, 'bulkEdit'])->name('photo-reports.bulk-edit');
     Route::post('photo-reports/bulk-update', [PhotoReportController::class, 'bulkUpdate'])->name('photo-reports.bulk-update');
-
+    
     // Reports
     Route::prefix('inspections')->name('inspections.')->group(function () {
         // Report Preview and Generation
@@ -109,6 +109,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
+
+    // Bulk download
+    Route::post('/inspections/bulk-download', [App\Http\Controllers\InspectionController::class, 'bulkDownload'])->name('inspections.bulk_download');
 });
 
 
