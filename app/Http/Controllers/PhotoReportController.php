@@ -120,7 +120,11 @@ class PhotoReportController extends Controller
             'user_id'    => Auth::id(),
             'subject_id' => $photo->id, // Links to the main inspection page
         ]);
-        return back()->with('success', 'Photo report updated successfully.');
+        
+        // Redirect back to photos page with anchor to scroll to the photo group
+        return redirect()->route('photos.index', $photo->inspection)
+            ->with('success', 'Photo report updated successfully.')
+            ->with('scroll_to', 'photo-' . $photo->id);
     }
 
     /**
@@ -313,7 +317,11 @@ class PhotoReportController extends Controller
                 'subject_id' => $firstPhoto->inspection_id,
             ]);
             
-            return back()->with('success', 'Reports updated successfully.');
+            // Redirect to photos page with anchor to first updated photo group
+            $firstUpdatedPhoto = $photos->find($request->reports[0]['photo_id']);
+            return redirect()->route('photos.index', $firstPhoto->inspection)
+                ->with('success', 'Reports updated successfully.')
+                ->with('scroll_to', 'group-' . $firstUpdatedPhoto->photo_group);
         }
 
         // If no changes were detected

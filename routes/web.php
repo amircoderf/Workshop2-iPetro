@@ -30,6 +30,15 @@ Route::middleware(['auth'])->group(function () {
         
         return view('dashboard', $data);
     })->name('dashboard');
+    
+    // Activities
+    Route::get('/activities', function () {
+        $user = Auth::user();
+        $activities = \App\Models\Activity::where('user_id', $user->id)
+            ->latest()
+            ->paginate(50);
+        return view('activities.index', compact('activities'));
+    })->name('activities.index');
 
     // Manager-Only: Inspector Management
     Route::prefix('manager')->group(function () {
@@ -45,9 +54,12 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/', [PhotoController::class, 'index'])->name('index');
         Route::post('/upload', [PhotoController::class, 'upload'])->name('upload');
         Route::post('/reorder', [PhotoController::class, 'reorder'])->name('reorder');
+        Route::post('/update-positions', [PhotoController::class, 'updatePositions'])->name('update-positions');
+        Route::delete('/delete-group', [PhotoController::class, 'deleteGroup'])->name('delete-group');
     });
     
     Route::delete('photos/{photo}', [PhotoController::class, 'destroy'])->name('photos.destroy');
+    Route::post('photos/{photo}/replace', [PhotoController::class, 'replace'])->name('photos.replace');
 
     // Photo Reports
     Route::get('photos/{photo}/report/edit', [PhotoReportController::class, 'edit'])->name('photo-reports.edit');

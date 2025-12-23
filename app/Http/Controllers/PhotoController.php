@@ -122,12 +122,31 @@ class PhotoController extends Controller
             return back()->with('error', 'Cannot delete photos from approved inspections. Manager must revert to pending first.');
         }
 
+        // Store the group info before deletion
+        $inspectionId = $photo->inspection_id;
+        $photoGroup = $photo->photo_group;
+        $deletedPosition = $photo->group_position;
+
+        // Delete the photo file and thumbnail
         Storage::disk('public')->delete($photo->path);
         Storage::disk('public')->delete(dirname($photo->path) . '/thumb_' . $photo->filename);
         
+        // Delete the photo record
         $photo->delete();
         
-        return back()->with('success', 'Photo deleted successfully.');
+        // Renumber remaining photos in the same group
+        // All photos with position > deletedPosition should decrease by 1
+        Photo::where('inspection_id', $inspectionId)
+            ->where('photo_group', $photoGroup)
+            ->where('group_position', '>', $deletedPosition)
+            ->orderBy('group_position')
+            ->get()
+            ->each(function ($p) {
+                $p->group_position -= 1;
+                $p->save();
+            });
+        
+        return back()->with('success', 'Photo deleted successfully and numbering updated.');
     }
 
     public function reorder(Request $request, Inspection $inspection)
@@ -145,5 +164,170 @@ class PhotoController extends Controller
         }
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Delete an entire photo group and renumber subsequent groups
+     */
+    public function deleteGroup(Request $request, Inspection $inspection)
+    {
+        // Check if inspection is approved
+        if ($inspection->status === 'approved') {
+            return back()->with('error', 'Cannot delete photo groups from approved inspections.');
+        }
+
+        $groupNumber = $request->input('group_number');
+
+        DB::transaction(function () use ($inspection, $groupNumber) {
+            // Get all photos in this group
+            $photos = Photo::where('inspection_id', $inspection->id)
+                ->where('photo_group', $groupNumber)
+                ->get();
+
+            // Delete files and records
+            foreach ($photos as $photo) {
+                Storage::disk('public')->delete($photo->path);
+                Storage::disk('public')->delete(dirname($photo->path) . '/thumb_' . $photo->filename);
+                $photo->delete();
+            }
+
+            // Renumber all subsequent groups
+            Photo::where('inspection_id', $inspection->id)
+                ->where('photo_group', '>', $groupNumber)
+                ->orderBy('photo_group')
+                ->get()
+                ->each(function ($photo) {
+                    $photo->photo_group -= 1;
+                    $photo->save();
+                });
+        });
+
+        Activity::create([
+            'action' => 'Deleted Photo Group',
+            'details' => "Deleted Photo Group $groupNumber from Inspection " . $inspection->report_no,
+            'user_id' => Auth::id(),
+            'subject_id' => $inspection->id,
+        ]);
+
+        // Determine which group to scroll to after deletion
+        // If the deleted group was the last one, scroll to the new last group
+        // Otherwise, scroll to what is now at the deleted group's position (the next group that moved up)
+        $remainingGroups = Photo::where('inspection_id', $inspection->id)
+            ->distinct('photo_group')
+            ->pluck('photo_group')
+            ->sort()
+            ->values();
+
+        $scrollToGroup = null;
+        if ($remainingGroups->isNotEmpty()) {
+            // If the deleted group number still exists (a later group moved into its position), scroll to it
+            // Otherwise scroll to the last group
+            $scrollToGroup = $remainingGroups->contains($groupNumber) ? $groupNumber : $remainingGroups->last();
+        }
+
+        return redirect()->route('photos.index', $inspection)
+            ->with('success', 'Photo group deleted and numbering updated.')
+            ->with('scroll_to', $scrollToGroup ? 'group-' . $scrollToGroup : null);
+    }
+
+    /**
+     * Update photo positions (drag and drop reordering)
+     */
+    public function updatePositions(Request $request, Inspection $inspection)
+    {
+        // Check if inspection is approved
+        if ($inspection->status === 'approved') {
+            return response()->json(['success' => false, 'message' => 'Cannot modify approved inspections.'], 403);
+        }
+
+        $request->validate([
+            'photos' => 'required|array',
+            'photos.*.id' => 'required|exists:photos,id',
+            'photos.*.photo_group' => 'required|integer',
+            'photos.*.group_position' => 'required|integer',
+        ]);
+
+        DB::transaction(function () use ($request, $inspection) {
+            foreach ($request->photos as $photoData) {
+                Photo::where('id', $photoData['id'])
+                    ->where('inspection_id', $inspection->id)
+                    ->update([
+                        'photo_group' => $photoData['photo_group'],
+                        'group_position' => $photoData['group_position'],
+                    ]);
+            }
+        });
+
+        return response()->json(['success' => true, 'message' => 'Photos reordered successfully.']);
+    }
+
+    /**
+     * Replace/update an existing photo
+     */
+    public function replace(Request $request, Photo $photo)
+    {
+        // Check if inspection is approved
+        if ($photo->inspection->status === 'approved') {
+            return back()->with('error', 'Cannot replace photos in approved inspections.');
+        }
+
+        $request->validate([
+            'photo' => 'required|image|max:10240', // Max 10MB
+        ]);
+
+        try {
+            $file = $request->file('photo');
+            
+            // Delete old files
+            Storage::disk('public')->delete($photo->path);
+            Storage::disk('public')->delete(dirname($photo->path) . '/thumb_' . $photo->filename);
+
+            // Keep the same filename pattern
+            $sanitizedReportNo = preg_replace('/[^a-zA-Z0-9_-]/', '_', $photo->inspection->report_no);
+            $extension = $file->getClientOriginalExtension();
+            $filename = $sanitizedReportNo . '_G' . $photo->photo_group . '_P' . $photo->group_position . '_' . date('Ymd_His') . '_' . uniqid() . '.' . $extension;
+            
+            // Store new file
+            $path = $file->storeAs('inspections/' . $photo->inspection_id, $filename, 'public');
+
+            // Create thumbnail
+            try {
+                $img = Image::read($file);
+                $img->scale(width: 800);
+                Storage::disk('public')->put(
+                    'inspections/' . $photo->inspection_id . '/thumb_' . $filename,
+                    $img->encode()
+                );
+            } catch (\Exception $e) {
+                // Continue if thumbnail fails
+            }
+
+            // Update database
+            $photo->update([
+                'filename' => $filename,
+                'path' => $path,
+            ]);
+
+            Activity::create([
+                'action' => 'Replaced Photo',
+                'details' => "Replaced Photo " . $photo->photo_number . " in Inspection " . $photo->inspection->report_no,
+                'user_id' => Auth::id(),
+                'subject_id' => $photo->inspection_id,
+            ]);
+
+            // Check if AJAX request
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => true, 'message' => 'Photo replaced successfully.']);
+            }
+
+            return back()->with('success', 'Photo replaced successfully.');
+        } catch (\Exception $e) {
+            // Check if AJAX request
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => 'Failed to replace photo: ' . $e->getMessage()], 500);
+            }
+            
+            return back()->with('error', 'Failed to replace photo: ' . $e->getMessage());
+        }
     }
 }

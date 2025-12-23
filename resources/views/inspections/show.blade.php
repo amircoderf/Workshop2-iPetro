@@ -4,8 +4,8 @@
 
 @section('content')
 <div class="mb-6">
-    <a href="javascript:history.back()" class="text-blue-600 hover:text-blue-800">
-        <i class="fas fa-arrow-left mr-2"></i>Back
+    <a href="{{ route('inspections.index') }}" class="text-blue-600 hover:text-blue-800">
+        <i class="fas fa-arrow-left mr-2"></i>Back to Inspections
     </a>
 </div>
 
@@ -206,19 +206,40 @@
         @if(Auth::user()->isInspector())
             {{-- Inspector can submit draft or resubmit rejected inspection --}}
             @if(in_array($inspection->status, ['draft', 'rejected']))
-                <form method="POST" action="{{ route('inspections.update', $inspection) }}" class="inline">
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="status" value="pending">
-                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                        <i class="fas fa-paper-plane mr-2"></i>
-                        @if($inspection->status === 'rejected')
-                            Resubmit for Review
+                @php
+                    // Check if all photos have findings and recommendations
+                    $allPhotosComplete = $inspection->photos->count() > 0 && $inspection->photos->every(function($p) {
+                        if (!$p->photoReport) return false;
+                        $hasFinding = $p->photoReport->finding_id || !empty($p->photoReport->custom_finding) || !empty($p->photoReport->finding_text);
+                        $hasRec = $p->photoReport->recommendation_id || !empty($p->photoReport->custom_recommendation) || !empty($p->photoReport->recommendation_text);
+                        return $hasFinding && $hasRec;
+                    });
+                @endphp
+                
+                @if($allPhotosComplete)
+                    <form method="POST" action="{{ route('inspections.update', $inspection) }}" class="inline">
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="status" value="pending">
+                        <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+                            <i class="fas fa-paper-plane mr-2"></i>
+                            @if($inspection->status === 'rejected')
+                                Resubmit for Review
+                            @else
+                                Submit for Review
+                            @endif
+                        </button>
+                    </form>
+                @else
+                    <div class="bg-yellow-50 border border-yellow-300 text-yellow-800 px-4 py-2 rounded">
+                        <i class="fas fa-info-circle mr-2"></i>
+                        @if($inspection->photos->count() == 0)
+                            Upload photos and complete all findings before submitting for review.
                         @else
-                            Submit for Review
+                            Complete all photo findings and recommendations before submitting for review.
                         @endif
-                    </button>
-                </form>
+                    </div>
+                @endif
             @endif
             
             @if($inspection->status === 'rejected')
