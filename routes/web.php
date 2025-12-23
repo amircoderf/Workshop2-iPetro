@@ -60,6 +60,7 @@ Route::middleware(['auth'])->group(function () {
     
     Route::delete('photos/{photo}', [PhotoController::class, 'destroy'])->name('photos.destroy');
     Route::post('photos/{photo}/replace', [PhotoController::class, 'replace'])->name('photos.replace');
+    Route::post('/photos/{photo}/save-edit', [PhotoController::class, 'saveEditedImage'])->name('photos.save-edit');
 
     // Photo Reports
     Route::get('photos/{photo}/report/edit', [PhotoReportController::class, 'edit'])->name('photo-reports.edit');

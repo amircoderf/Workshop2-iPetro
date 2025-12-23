@@ -7,6 +7,7 @@ use App\Models\Photo;
 use App\Models\Activity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Intervention\Image\Laravel\Facades\Image;
@@ -164,6 +165,49 @@ class PhotoController extends Controller
         }
 
         return response()->json(['success' => true]);
+    }
+
+    public function saveEditedImage(Request $request, $id)
+    {
+        // 1. Validate
+        $request->validate([
+            'image' => 'required|string',
+        ]);
+
+        // 2. Find the Photo Record
+        $photo = \App\Models\Photo::findOrFail($id);
+
+        try {
+            // 3. Decode the Base64 Image
+            // The string looks like: "data:image/jpeg;base64,/9j/4AAQSkZJRg..."
+            $image_64 = $request->image; 
+            
+            // Split the string to get the extension and the data
+            $extension = explode('/', explode(':', substr($image_64, 0, strpos($image_64, ';')))[1])[0];
+            $replace = substr($image_64, 0, strpos($image_64, ',')+1); 
+            
+            // Clean the string and decode it
+            $image = str_replace($replace, '', $image_64); 
+            $image = str_replace(' ', '+', $image); 
+            $imageName = 'photos/' . Str::random(10) . '.' . $extension; // Generate new unique name
+
+            // 4. Save new file to Storage (public disk)
+            Storage::disk('public')->put($imageName, base64_decode($image));
+
+            // 5. Delete the old file to save space (Optional)
+            if ($photo->path && Storage::disk('public')->exists($photo->path)) {
+                Storage::disk('public')->delete($photo->path);
+            }
+
+            // 6. Update Database
+            $photo->path = $imageName;
+            $photo->save();
+
+            return response()->json(['success' => true, 'message' => 'Image saved successfully']);
+
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()]);
+        }
     }
 
     /**

@@ -3,6 +3,7 @@
 @section('title', 'Manage Photos')
 
 @section('content')
+
 <div class="mb-6">
     <a href="javascript:history.back()" class="text-blue-600 hover:text-blue-800">
         <i class="fas fa-arrow-left mr-2"></i>Back
@@ -199,64 +200,106 @@
             </div>
             
             {{-- Photos Grid --}}            
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sortable-existing-photos" data-group="{{ $groupNumber }}">
-                @foreach($photos as $photo)
-                
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 sortable-existing-photos p-2" data-group="{{ $groupNumber }}">
                 @php
-                    $hasReport = $photo->photoReport && 
-                                ($photo->photoReport->finding_id || !empty($photo->photoReport->custom_finding) || !empty($photo->photoReport->finding_text)) &&
-                                ($photo->photoReport->recommendation_id || !empty($photo->photoReport->custom_recommendation) || !empty($photo->photoReport->recommendation_text));
+                    // 1. Initialize 3 empty slots
+                    $slots = [1 => null, 2 => null, 3 => null];
+                    $unassigned = [];
+
+                    // 2. Assign photos to their specific slots
+                    foreach($photos as $p) {
+                        if($p->group_position >= 1 && $p->group_position <= 3 && is_null($slots[$p->group_position])) {
+                             $slots[$p->group_position] = $p;
+                        } else {
+                             $unassigned[] = $p;
+                        }
+                    }
+
+                    // 3. Fill remaining null slots
+                    foreach($unassigned as $p) {
+                        foreach($slots as $key => $val) {
+                            if(is_null($val)) {
+                                $slots[$key] = $p;
+                                break;
+                            }
+                        }
+                    }
                 @endphp
 
-                <div id="photo-{{ $photo->id }}" 
-                     data-photo-id="{{ $photo->id }}" 
-                     class="existing-photo-item border border-gray-300 rounded-lg p-3 bg-white relative flex flex-col h-full {{ !$hasReport ? 'ring-2 ring-red-300' : '' }} cursor-move">
-                    
-                    <div class="mb-2 flex justify-between items-center">
-                        <span class="font-semibold text-gray-700 text-sm">
-                            <i class="fas fa-grip-vertical text-gray-400 mr-1"></i>
-                            Photo {{ $photo->photo_number }}
-                        </span>
+                @foreach($slots as $position => $photo)
+                    @if($photo)
+                        {{-- RENDER EXISTING PHOTO --}}
+                        @php
+                            $hasReport = $photo->photoReport && 
+                                        ($photo->photoReport->finding_id || !empty($photo->photoReport->custom_finding) || !empty($photo->photoReport->finding_text)) &&
+                                        ($photo->photoReport->recommendation_id || !empty($photo->photoReport->custom_recommendation) || !empty($photo->photoReport->recommendation_text));
+                        @endphp
+
+                        <div id="photo-{{ $photo->id }}" 
+                             data-photo-id="{{ $photo->id }}" 
+                             class="existing-photo-item border border-gray-300 rounded-lg p-3 bg-white relative flex flex-col h-full {{ !$hasReport ? 'ring-2 ring-red-300' : '' }} cursor-move shadow-sm">
+                            
+                            <div class="mb-2 flex justify-between items-center">
+                                <span class="font-semibold text-gray-700 text-sm">
+                                    <i class="fas fa-grip-vertical text-gray-400 mr-1"></i>
+                                    Photo {{ $groupNumber }}.{{ $position }}
+                                </span>
+                                @if($inspection->status !== 'approved')
+                                <div class="flex gap-1">
+                                    <button type="button" onclick="openReplaceModal({{ $photo->id }}, '{{ $groupNumber }}.{{ $position }}')" class="text-blue-400 hover:text-blue-600 text-xs" title="Replace"><i class="fas fa-sync-alt"></i></button>
+                                    <button type="button" onclick="openFilerobot('{{ asset('storage/' . $photo->path) }}', {{ $photo->id }})" class="text-green-500 hover:text-green-600 text-xs" title="Annotate"><i class="fas fa-pencil-alt"></i></button> 
+                                    <form method="POST" action="{{ route('photos.destroy', $photo) }}" onsubmit="return confirm('Delete this photo?')" class="inline">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="text-red-400 hover:text-red-600 text-xs" title="Delete"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </div>
+                                @endif
+                            </div>
+                            
+                            <a href="{{ asset('storage/' . $photo->path) }}" target="_blank" class="block mb-2">
+                                <img src="{{ asset('storage/' . $photo->path) }}" alt="Photo" class="w-full h-40 object-cover rounded border">
+                            </a>
+                            
+                            {{-- Text Area: Added 'flex-grow' and 'flex-col justify-center' to balance heights --}}
+                            <div class="text-xs bg-gray-50 p-2 rounded flex-grow mb-3 flex flex-col justify-center">
+                                @if($hasReport)
+                                    <div class="space-y-1">
+                                        <p><strong class="text-blue-800">F:</strong> {{ Str::limit($photo->photoReport->finding_text ?? $photo->photoReport->custom_finding, 80) }}</p>
+                                        <p><strong class="text-green-800">R:</strong> {{ Str::limit($photo->photoReport->recommendation_text ?? $photo->photoReport->custom_recommendation, 80) }}</p>
+                                    </div>
+                                @else
+                                    <div class="text-center py-2 text-red-500 font-bold bg-red-50 rounded"><i class="fas fa-exclamation-circle"></i> Missing Data</div>
+                                @endif
+                            </div>
+
+                            @if($inspection->status !== 'approved')
+                            <div class="mt-auto"> {{-- Pushes button to very bottom --}}
+                                <a href="{{ route('photo-reports.edit', $photo) }}" class="w-full block text-center bg-blue-600 text-white px-2 py-2 rounded text-xs hover:bg-blue-700 font-bold transition">
+                                    <i class="fas fa-edit mr-1"></i> Edit Findings
+                                </a>
+                            </div>
+                            @endif
+                        </div>
+
+                    @else
+                        {{-- RENDER EMPTY SLOT BUTTON --}}
                         @if($inspection->status !== 'approved')
-                        <div class="flex gap-1">
-                            <button type="button" 
-                                    onclick="openReplaceModal({{ $photo->id }}, '{{ $photo->photo_number }}')"
-                                    class="text-blue-400 hover:text-blue-600 text-xs" 
-                                    title="Replace Photo">
-                                <i class="fas fa-sync-alt"></i>
-                            </button>
-                            <form method="POST" action="{{ route('photos.destroy', $photo) }}" onsubmit="return confirm('Delete this photo?')" class="inline">
-                                @csrf @method('DELETE')
-                                <button type="submit" class="text-red-400 hover:text-red-600 text-xs" title="Delete Photo">
-                                    <i class="fas fa-trash"></i>
-                                </button>
-                            </form>
+                        <div class="border-2 border-dashed border-gray-300 rounded-lg p-3 bg-gray-50 flex flex-col items-center justify-center h-full min-h-[300px] text-gray-400 hover:border-blue-400 hover:text-blue-500 hover:bg-blue-50 transition cursor-pointer group"
+                             onclick="document.getElementById('upload-group-{{ $groupNumber }}-pos-{{ $position }}').click()">
+                            
+                            <div class="w-16 h-16 rounded-full bg-white border-2 border-dashed border-current flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-plus text-2xl"></i>
+                            </div>
+                            <span class="text-sm font-bold">Add to Position {{ $groupNumber }}.{{ $position }}</span>
+                            
+                            <input type="file" 
+                                   id="upload-group-{{ $groupNumber }}-pos-{{ $position }}" 
+                                   class="hidden" 
+                                   accept="image/*"
+                                   onchange="uploadDirectlyToGroup(this, {{ $groupNumber }}, {{ $position }})">
                         </div>
                         @endif
-                    </div>
-                    
-                    <a href="{{ asset('storage/' . $photo->path) }}" target="_blank" class="block mb-2">
-                        <img src="{{ asset('storage/' . $photo->path) }}" alt="Photo" class="w-full h-40 object-cover rounded border">
-                    </a>
-                    
-                    <div class="text-xs bg-gray-50 p-2 rounded flex-grow mb-3">
-                        @if($hasReport)
-                            <p class="mb-1"><strong class="text-blue-800">F:</strong> {{ Str::limit($photo->photoReport->finding_text ?? $photo->photoReport->custom_finding, 80) }}</p>
-                            <p><strong class="text-green-800">R:</strong> {{ Str::limit($photo->photoReport->recommendation_text ?? $photo->photoReport->custom_recommendation, 80) }}</p>
-                        @else
-                            <div class="text-center py-2 text-red-500 font-bold bg-red-50 rounded">
-                                <i class="fas fa-exclamation-circle"></i> Missing Data
-                            </div>
-                        @endif
-                    </div>
-
-                    @if($inspection->status !== 'approved')
-                    <a href="{{ route('photo-reports.edit', $photo) }}" 
-                       class="w-full block text-center bg-blue-600 text-white px-2 py-2 rounded text-xs hover:bg-blue-700 font-bold transition">
-                        <i class="fas fa-edit mr-1"></i> Edit Findings
-                    </a>
                     @endif
-                </div>
                 @endforeach
             </div>
         </div>
@@ -327,22 +370,100 @@
 </div>
 @endif
 
+{{-- FILEROBOT CONTAINER --}}
+<div id="filerobot-container" class="fixed inset-0 z-[60] hidden"></div>
+<input type="hidden" id="editingPhotoId">
+
 @endsection
 
 @push('scripts')
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.14.0/Sortable.min.js"></script>
+
+{{-- FILEROBOT SCRIPT --}}
+<script src="https://scaleflex.cloudimg.io/v7/plugins/filerobot-image-editor/latest/filerobot-image-editor.min.js"></script>
+
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        
+        let filerobotEditor = null;
+
+        // --- FILEROBOT LOGIC ---
+        window.openFilerobot = function(imageUrl, photoId) {
+            const container = document.getElementById('filerobot-container');
+            const editingIdInput = document.getElementById('editingPhotoId');
+            
+            // Set State
+            container.classList.remove('hidden');
+            editingIdInput.value = photoId;
+
+            const { TilerobotImageEditor } = window.FilerobotImageEditor;
+            
+            // Configuration
+            const config = {
+                source: imageUrl,
+                onSave: (editedImageObject, designState) => {
+                    // 1. Get Data
+                    const base64Data = editedImageObject.imageBase64;
+                    const id = document.getElementById('editingPhotoId').value;
+                    const saveBtn = document.querySelector('.Filerobot-save-button'); // Internal class usually
+
+                    // 2. Prepare Form Data
+                    const formData = new FormData();
+                    formData.append('image', base64Data);
+                    formData.append('_token', '{{ csrf_token() }}');
+
+                    // 3. Send to Backend
+                    fetch(`/photos/${id}/save-edit`, {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            // Close editor and reload to see changes
+                            filerobotEditor.terminate();
+                            document.getElementById('filerobot-container').classList.add('hidden');
+                            window.location.reload(); 
+                        } else {
+                            alert('Error saving image: ' + data.message);
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        alert('System error occurred while saving.');
+                    });
+                },
+                onClose: (closingReason) => {
+                    console.log('Closing reason', closingReason);
+                    // Terminate the editor instance to clean up
+                    filerobotEditor.terminate();
+                    container.classList.add('hidden');
+                },
+                annotationsCommon: {
+                    fill: '#ff0000', // Default red color for shapes
+                },
+                Text: { text: 'Note...' },
+                tabsIds: ['Adjust', 'Annotate', 'Watermark'], // Only show useful tabs
+                defaultTabId: 'Annotate', // Open directly to drawing tools
+                defaultToolId: 'Text',
+            };
+
+            // Initialize
+            filerobotEditor = new FilerobotImageEditor(container, config);
+            filerobotEditor.render();
+        };
+        
         let allFiles = []; 
         let uniqueIdCounter = 0;
         let currentGroupIndex = {{ ($groupedPhotos->keys()->max() ?? 0) + 1 }};
 
-        // Save scroll position before navigating to edit pages
         function saveScrollPosition() {
             sessionStorage.setItem('photoPageScrollPos', window.scrollY);
         }
 
-        // Restore scroll position on page load (if no specific scroll_to target)
         @if(!session('scroll_to'))
         const savedScrollPos = sessionStorage.getItem('photoPageScrollPos');
         if (savedScrollPos) {
@@ -351,7 +472,6 @@
         }
         @endif
 
-        // Add click handler to all "Edit Findings" links to save scroll position
         document.querySelectorAll('a[href*="photo-reports"]').forEach(link => {
             link.addEventListener('click', saveScrollPosition);
         });
@@ -366,7 +486,6 @@
                 files.forEach(file => {
                     const id = uniqueIdCounter++;
                     allFiles.push({ id: id, file: file });
-
                     const div = document.createElement('div');
                     div.className = 'relative group w-24 h-24 cursor-grab photo-item animate-fade-in';
                     div.setAttribute('data-id', id);
@@ -377,20 +496,17 @@
                     `;
                     staging.appendChild(div);
                 });
-                
                 this.value = ''; 
                 if(document.querySelectorAll('.sortable-group').length === 0) createNewGroup();
             });
         }
 
-        // --- DELETE GROUP CONFIRMATION ---
         window.confirmDeleteGroup = function(btn, groupNumber) {
             if (confirm(`Delete entire Photo Group ${groupNumber}? This will renumber all subsequent groups.\n\nThis action cannot be undone.`)) {
                 btn.disabled = true;
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Deleting...';
                 btn.closest('form').submit();
             }
-            // If user clicks Cancel, nothing happens - button stays in normal state
         };
 
         window.createNewGroup = function() {
@@ -421,8 +537,6 @@
                 alert("Photos returned to staging.");
             }
             card.remove();
-            
-            // Renumber remaining groups
             renumberDynamicGroups();
         };
 
@@ -430,28 +544,28 @@
             const container = document.getElementById('dynamic-groups-container');
             const allGroups = container.querySelectorAll('.bg-white');
             let newGroupNum = {{ ($groupedPhotos->keys()->max() ?? 0) + 1 }};
-            
             allGroups.forEach((groupCard, index) => {
                 const sortableDiv = groupCard.querySelector('.sortable-group');
                 const titleSpan = groupCard.querySelector('.bg-gray-800 span');
-                
-                // Update group number in data attribute
                 sortableDiv.setAttribute('data-group', newGroupNum);
-                
-                // Update display text
                 titleSpan.textContent = `New Group ${newGroupNum}`;
-                
                 newGroupNum++;
             });
-            
-            // Update the counter for next group creation
             currentGroupIndex = newGroupNum;
         }
 
         window.removePhoto = function(btn, id) {
-            btn.parentElement.remove();
+            const itemDiv = btn.parentElement; // The photo container
+            const container = itemDiv.parentElement; // The group container (or staging area)
+            
+            itemDiv.remove();
+            
             const index = allFiles.findIndex(f => f.id === id);
             if (index > -1) allFiles.splice(index, 1);
+
+            if (container && !container.id.includes('staging-area')) {
+                updateCount(container);
+            }
         };
 
         function initSortable(el) {
@@ -474,9 +588,18 @@
             const card = el.closest('.bg-white');
             const countSpan = card.querySelector('.counter-span');
             if(countSpan) {
-                const count = el.querySelectorAll('.photo-item').length;
+                const count = el.querySelectorAll('.photo-item, .existing-photo-item').length;
+                
                 countSpan.innerText = count + '/3';
-                count === 3 ? countSpan.classList.add('bg-green-500') : countSpan.classList.remove('bg-green-500');
+                
+                // Toggle green color if full
+                if(count >= 3) {
+                    countSpan.classList.add('bg-green-500');
+                    countSpan.classList.remove('bg-gray-600');
+                } else {
+                    countSpan.classList.remove('bg-green-500');
+                    countSpan.classList.add('bg-gray-600');
+                }
             }
         }
 
@@ -490,24 +613,19 @@
             });
         }
 
-        // --- SAVE BUTTON ---
         const saveBtn = document.getElementById('saveBtn');
         if (saveBtn) {
             saveBtn.addEventListener('click', function() {
                 const btn = this;
                 const dateInput = document.getElementById('batchDateInput');
                 if (!dateInput || !dateInput.value) { alert("⚠️ Date Taken is required!"); dateInput.focus(); return; }
-                
                 const itemsInGroups = document.querySelectorAll('#dynamic-groups-container .photo-item');
                 if (itemsInGroups.length === 0) { alert('Please add photos to groups first!'); return; }
-
                 btn.disabled = true;
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
-                
                 const formData = new FormData();
                 let hasData = false;
                 formData.append('date_taken', dateInput.value);
-
                 document.querySelectorAll('.sortable-group').forEach(groupDiv => {
                     const groupNum = groupDiv.getAttribute('data-group');
                     const items = groupDiv.querySelectorAll('.photo-item');
@@ -522,11 +640,8 @@
                         });
                     }
                 });
-
                 if (!hasData) { alert("System Error: No files found."); btn.disabled = false; return; }
-
                 formData.append('_token', '{{ csrf_token() }}');
-
                 fetch("{{ route('photos.upload', $inspection->id) }}", {
                     method: 'POST', body: formData, headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 })
@@ -539,17 +654,27 @@
             });
         }
 
-        // --- DRAG & DROP FOR EXISTING PHOTOS ---
         @if($inspection->status !== 'approved' && $groupedPhotos->count() > 0)
         const existingPhotoGroups = document.querySelectorAll('.sortable-existing-photos');
         existingPhotoGroups.forEach(group => {
             new Sortable(group, {
-                group: 'existing-photos',
+                group: 'existing-photos', // Allow dragging between groups
                 animation: 150,
                 handle: '.existing-photo-item',
                 ghostClass: 'bg-blue-100',
+                
+                onAdd: function (evt) {
+                    updateCount(evt.to);
+                    savePhotoPositions();
+                },
+                
+                onRemove: function (evt) {
+                    updateCount(evt.from);
+                    savePhotoPositions();
+                },
+
                 onEnd: function(evt) {
-                    // Save the new order
+                    updateCount(evt.to);
                     savePhotoPositions();
                 }
             });
@@ -558,11 +683,9 @@
         function savePhotoPositions() {
             const groups = document.querySelectorAll('.sortable-existing-photos');
             const photoData = [];
-            
             groups.forEach(group => {
                 const groupNumber = parseInt(group.getAttribute('data-group'));
                 const photos = group.querySelectorAll('.existing-photo-item');
-                
                 photos.forEach((photo, index) => {
                     const photoId = parseInt(photo.getAttribute('data-photo-id'));
                     photoData.push({
@@ -572,8 +695,6 @@
                     });
                 });
             });
-
-            // Send to server
             fetch("{{ route('photos.update-positions', $inspection) }}", {
                 method: 'POST',
                 headers: {
@@ -586,7 +707,6 @@
             .then(res => res.json())
             .then(data => {
                 if(data.success) {
-                    // Show success notification
                     const notification = document.createElement('div');
                     notification.className = 'fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded shadow-lg z-50';
                     notification.innerHTML = '<i class="fas fa-check mr-2"></i>Photos reordered successfully!';
@@ -604,7 +724,6 @@
         }
         @endif
 
-        // --- REPLACE PHOTO MODAL ---
         window.openReplaceModal = function(photoId, photoNumber) {
             document.getElementById('replacePhotoId').value = photoId;
             document.getElementById('replacePhotoNumber').textContent = photoNumber;
@@ -618,7 +737,6 @@
             document.getElementById('replacePreview').classList.add('hidden');
         };
 
-        // Preview selected photo
         const replacePhotoInput = document.getElementById('replacePhotoInput');
         if (replacePhotoInput) {
             replacePhotoInput.addEventListener('change', function(e) {
@@ -634,15 +752,12 @@
             });
         }
 
-        // Handle replace photo form submission
         const replacePhotoForm = document.getElementById('replacePhotoForm');
         if (replacePhotoForm) {
             replacePhotoForm.addEventListener('submit', function(e) {
                 e.preventDefault();
-                
                 const photoId = document.getElementById('replacePhotoId').value;
                 const formData = new FormData(this);
-                
                 const submitBtn = this.querySelector('button[type="submit"]');
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Replacing...';
@@ -650,16 +765,11 @@
                 fetch(`/photos/${photoId}/replace`, {
                     method: 'POST',
                     body: formData,
-                    headers: {
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    }
+                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'X-Requested-With': 'XMLHttpRequest' }
                 })
                 .then(res => res.json())
                 .then(data => {
-                    if (data.success || data.message) {
-                        window.location.reload();
-                    }
+                    if (data.success || data.message) { window.location.reload(); }
                 })
                 .catch(err => {
                     console.error(err);
@@ -669,6 +779,55 @@
                 });
             });
         }
+
+        // Add 'position' parameter
+        window.uploadDirectlyToGroup = function(input, groupNumber, position = null) {
+            if (!input.files || input.files.length === 0) return;
+
+            const file = input.files[0];
+            const formData = new FormData();
+            
+            formData.append(`photos[${groupNumber}][]`, file);
+            
+            // Add the specific position to the request
+            if(position) {
+                formData.append('group_position', position);
+            }
+            
+            const today = new Date().toISOString().split('T')[0];
+            formData.append('date_taken', today);
+            formData.append('_token', '{{ csrf_token() }}');
+
+            // Optional: Show loading state on the clicked box
+            const parentDiv = input.closest('div');
+            const originalContent = parentDiv.innerHTML;
+            parentDiv.innerHTML = '<i class="fas fa-spinner fa-spin text-3xl text-blue-500"></i><span class="mt-2 font-bold text-blue-500">Uploading...</span>';
+            parentDiv.classList.remove('cursor-pointer');
+
+            fetch("{{ route('photos.upload', $inspection->id) }}", {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.success) {
+                    window.location.reload();
+                } else {
+                    alert('Error: ' + (data.message || 'Unknown error'));
+                    parentDiv.innerHTML = originalContent; // Revert on error
+                    parentDiv.classList.add('cursor-pointer');
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Upload failed.');
+                parentDiv.innerHTML = originalContent;
+                parentDiv.classList.add('cursor-pointer');
+            });
+        };
     });
 </script>
 @endpush
