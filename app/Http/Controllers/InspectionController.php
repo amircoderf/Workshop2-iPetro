@@ -170,6 +170,14 @@ class InspectionController extends Controller
             'user_id' => Auth::id(),
             'subject_id' => $inspection->id,
         ]);
+        
+        // Create notification for inspector
+        Activity::create([
+            'action' => 'New Assignment',
+            'details' => "You have been assigned to inspection <strong>{$reportNo}</strong> for equipment {$equipment->tag_no}",
+            'user_id' => $validated['inspector_id'],
+            'subject_id' => $inspection->id,
+        ]);
 
         return redirect()->route('inspections.show', $inspection)
             ->with('success', 'Inspection created successfully.');
@@ -200,6 +208,23 @@ class InspectionController extends Controller
                     'status' => $newStatus,
                     'rejection_reason' => null, // clear reason on resubmit
                 ]);
+                
+                // Log activity
+                Activity::create([
+                    'action' => 'Submitted for Review',
+                    'details' => "Inspection <strong>{$inspection->report_no}</strong> submitted for manager review",
+                    'user_id' => Auth::id(),
+                    'subject_id' => $inspection->id,
+                ]);
+                
+                // Create notification for manager
+                Activity::create([
+                    'action' => 'New Submitted Report',
+                    'details' => "Inspector {$user->name} submitted inspection <strong>{$inspection->report_no}</strong> for your review",
+                    'user_id' => $inspection->manager_id,
+                    'subject_id' => $inspection->id,
+                ]);
+                
                 return back()->with('success', 'Inspection submitted for manager review.');
             } else {
                 return back()->with('error', 'Invalid status change. You can only submit inspections for review.');
@@ -219,6 +244,23 @@ class InspectionController extends Controller
                     'status' => 'rejected',
                     'rejection_reason' => $validated['rejection_reason'] ?? $inspection->rejection_reason,
                     ]);
+                    
+                    // Log activity for rejection
+                    Activity::create([
+                        'action' => 'Rejected Report',
+                        'details' => "Inspection <strong>{$inspection->report_no}</strong> was rejected by you",
+                        'user_id' => Auth::id(),
+                        'subject_id' => $inspection->id,
+                    ]);
+                    
+                    // Log activity for inspector notification
+                    Activity::create([
+                        'action' => 'Report Rejected',
+                        'details' => "Your inspection <strong>{$inspection->report_no}</strong> was rejected. Reason: {$validated['rejection_reason']}",
+                        'user_id' => $inspection->inspector_id,
+                        'subject_id' => $inspection->id,
+                    ]);
+                    
                     $message = 'Inspection rejected. Inspector can revise and resubmit.';
                 } 
                 // If approving (even from rejected)
@@ -227,6 +269,22 @@ class InspectionController extends Controller
                     'status' => 'approved',
                     'rejection_reason' => null, // clear old rejection reason
                 ]);
+
+                    // Log activity for approval
+                    Activity::create([
+                        'action' => 'Approved Report',
+                        'details' => "Inspection <strong>{$inspection->report_no}</strong> was approved by you",
+                        'user_id' => Auth::id(),
+                        'subject_id' => $inspection->id,
+                    ]);
+                    
+                    // Log activity for inspector notification
+                    Activity::create([
+                        'action' => 'Report Approved',
+                        'details' => "Your inspection <strong>{$inspection->report_no}</strong> was approved",
+                        'user_id' => $inspection->inspector_id,
+                        'subject_id' => $inspection->id,
+                    ]);
 
                     $message = 'Inspection approved successfully.';
                 }

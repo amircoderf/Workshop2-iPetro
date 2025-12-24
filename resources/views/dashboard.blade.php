@@ -147,7 +147,7 @@
         <div class="lg:col-span-2 bg-white rounded-lg shadow overflow-hidden flex flex-col h-full">
             <div class="p-6 border-b border-gray-100 flex justify-between items-center">
                 <h3 class="font-bold text-gray-900 text-lg">Recent Activity History</h3>
-                <a href="{{ route('inspections.index') }}" class="text-sm text-blue-600 hover:text-blue-800 font-medium">View All</a>
+                <a href="{{ route('activities.index') }}" class="text-sm text-blue-600 hover:text-blue-800 font-medium">View All</a>
             </div>
             <div class="flex-grow overflow-x-auto">
                 <table class="w-full text-sm text-left text-gray-500">

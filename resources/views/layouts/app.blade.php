@@ -150,6 +150,80 @@
                     </a>
                 </div>
                 <div class="flex items-center space-x-4">
+                    @php
+                        // Get unread notifications (notifications from last 24 hours)
+                        $notifications = \App\Models\Activity::where('user_id', Auth::id())
+                            ->whereIn('action', ['New Assignment', 'Report Approved', 'Report Rejected', 'New Submitted Report'])
+                            ->where('created_at', '>=', now()->subHours(24))
+                            ->latest()
+                            ->take(5)
+                            ->get();
+                        $notificationCount = $notifications->count();
+                    @endphp
+                    
+                    <!-- Notification Bell -->
+                    <div class="relative notification-dropdown">
+                        <button type="button" class="hover:text-blue-200 relative" onclick="toggleNotifications()">
+                            <i class="fas fa-bell text-xl"></i>
+                            @if($notificationCount > 0)
+                                <span id="notificationBadge" class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold" style="opacity: 0;">{{ $notificationCount }}</span>
+                            @endif
+                        </button>
+                        
+                        <!-- Notification Dropdown -->
+                        <div id="notificationDropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-200 text-gray-800 z-50">
+                            <div class="p-4 border-b border-gray-200">
+                                <h3 class="font-semibold text-gray-900">Notifications</h3>
+                                <p class="text-xs text-gray-500">Last 24 hours</p>
+                            </div>
+                            <div id="notificationList" class="max-h-96 overflow-y-auto">
+                                @forelse($notifications as $notification)
+                                    <div class="notification-item p-4 border-b border-gray-100 hover:bg-gray-50 transition" data-notification-id="{{ $notification->id }}">
+                                        <div class="flex items-start">
+                                            <div class="flex-shrink-0">
+                                                @if($notification->action === 'New Assignment')
+                                                    <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                                                        <i class="fas fa-plus text-blue-600 text-sm"></i>
+                                                    </div>
+                                                @elseif($notification->action === 'Report Approved')
+                                                    <div class="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+                                                        <i class="fas fa-check text-green-600 text-sm"></i>
+                                                    </div>
+                                                @elseif($notification->action === 'Report Rejected')
+                                                    <div class="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
+                                                        <i class="fas fa-times text-red-600 text-sm"></i>
+                                                    </div>
+                                                @elseif($notification->action === 'New Submitted Report')
+                                                    <div class="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center">
+                                                        <i class="fas fa-paper-plane text-yellow-600 text-sm"></i>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                            <div class="ml-3 flex-1">
+                                                <p class="text-sm font-medium text-gray-900">{{ $notification->action }}</p>
+                                                <p class="text-xs text-gray-600 mt-1">{!! $notification->details !!}</p>
+                                                <p class="text-xs text-gray-400 mt-1">{{ $notification->created_at->diffForHumans() }}</p>
+                                            </div>
+                                            <button onclick="dismissNotification({{ $notification->id }})" class="ml-2 text-gray-400 hover:text-gray-600 transition">
+                                                <i class="fas fa-times"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                @empty
+                                    <div class="p-6 text-center text-gray-500">
+                                        <i class="fas fa-bell-slash text-3xl mb-2 text-gray-300"></i>
+                                        <p class="text-sm">No new notifications</p>
+                                    </div>
+                                @endforelse
+                            </div>
+                            <div id="viewAllSection" class="{{ $notificationCount > 0 ? '' : 'hidden' }} p-3 bg-gray-50 text-center">
+                                <a href="{{ route('activities.index') }}" class="text-sm text-blue-600 hover:text-blue-800 font-medium">
+                                    View All Activity
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    
                     <span class="hidden sm:inline">{{ Auth::user()->name }} ({{ ucfirst(Auth::user()->role) }})</span>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
@@ -453,6 +527,108 @@
                     setTimeout(() => ripple.remove(), 600);
                 }
             });
+        });
+        
+        // Notification functions
+        function getDismissedNotifications() {
+            const dismissed = localStorage.getItem('dismissedNotifications');
+            return dismissed ? JSON.parse(dismissed) : [];
+        }
+        
+        function saveDismissedNotifications(ids) {
+            localStorage.setItem('dismissedNotifications', JSON.stringify(ids));
+        }
+        
+        function dismissNotification(id) {
+            const dismissed = getDismissedNotifications();
+            if (!dismissed.includes(id)) {
+                dismissed.push(id);
+                saveDismissedNotifications(dismissed);
+            }
+            
+            // Remove from DOM
+            const item = document.querySelector(`.notification-item[data-notification-id="${id}"]`);
+            if (item) {
+                item.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+                item.style.opacity = '0';
+                item.style.transform = 'translateX(100%)';
+                setTimeout(() => {
+                    item.remove();
+                    updateNotificationCount();
+                    checkEmptyNotifications();
+                }, 300);
+            }
+        }
+        
+        function updateNotificationCount() {
+            const visibleNotifications = document.querySelectorAll('.notification-item').length;
+            const badge = document.getElementById('notificationBadge');
+            
+            if (visibleNotifications === 0 && badge) {
+                badge.style.opacity = '0';
+                setTimeout(() => badge.remove(), 300);
+            } else if (badge) {
+                badge.textContent = visibleNotifications;
+                badge.style.opacity = '1';
+            }
+        }
+        
+        function checkEmptyNotifications() {
+            const list = document.getElementById('notificationList');
+            const visibleNotifications = document.querySelectorAll('.notification-item').length;
+            const viewAllSection = document.getElementById('viewAllSection');
+            
+            if (visibleNotifications === 0) {
+                list.innerHTML = `
+                    <div class="p-6 text-center text-gray-500">
+                        <i class="fas fa-bell-slash text-3xl mb-2 text-gray-300"></i>
+                        <p class="text-sm">No new notifications</p>
+                    </div>
+                `;
+                if (viewAllSection) {
+                    viewAllSection.classList.add('hidden');
+                }
+            }
+        }
+        
+        function toggleNotifications() {
+            const dropdown = document.getElementById('notificationDropdown');
+            dropdown.classList.toggle('hidden');
+        }
+        
+        // Hide already dismissed notifications on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            const dismissed = getDismissedNotifications();
+            dismissed.forEach(id => {
+                const item = document.querySelector(`.notification-item[data-notification-id="${id}"]`);
+                if (item) {
+                    item.remove();
+                }
+            });
+            updateNotificationCount();
+            checkEmptyNotifications();
+            
+            // Add transition to badge for smooth appearance
+            const badge = document.getElementById('notificationBadge');
+            if (badge) {
+                badge.style.transition = 'opacity 0.3s ease';
+            }
+        });
+        
+        // Notification dropdown toggle
+        function toggleNotifications() {
+            const dropdown = document.getElementById('notificationDropdown');
+            dropdown.classList.toggle('hidden');
+        }
+        
+        // Close notification dropdown when clicking outside
+        document.addEventListener('click', function(e) {
+            const dropdown = document.getElementById('notificationDropdown');
+            const notificationBtn = e.target.closest('.notification-dropdown');
+            
+            if (!notificationBtn && dropdown && !dropdown.classList.contains('hidden')) {
+                dropdown.classList.add('hidden');
+            }
         });
     </script>
 

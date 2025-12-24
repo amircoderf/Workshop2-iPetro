@@ -229,7 +229,7 @@ private function getTemplate()
                 if ($row["photo{$i}_path"] && file_exists($row["photo{$i}_path"])) {
                     $template->setImageValue("photo{$i}_image#{$rowNum}", [
                         'path' => $row["photo{$i}_path"],
-                        'width' => 180,
+                        'width' => 160,
                         'height' => 135,
                         'ratio' => true,
                     ]);
