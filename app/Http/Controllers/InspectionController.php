@@ -35,14 +35,32 @@ class InspectionController extends Controller
             $query->where(function($q) use ($search) {
                 $q->where('report_no', 'like', "%{$search}%")
                   ->orWhereHas('equipment', function($q) use ($search) {
-                      $q->where('tag_no', 'like', "%{$search}%");
+                      $q->where('tag_no', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%");
                   });
             });
         }
 
-        // Filter by Inspector
-        if ($request->filled('inspector_id')) {
-            $query->where('inspector_id', $request->inspector_id);
+        // Filter by Equipment Types (Multi-select)
+        if ($request->filled('equipment_types')) {
+            $types = is_array($request->equipment_types) ? $request->equipment_types : [$request->equipment_types];
+            $query->whereHas('equipment', function($q) use ($types) {
+                $q->whereIn('equipment_type', $types);
+            });
+        }
+
+        // Filter by Plants (Multi-select)
+        if ($request->filled('plants')) {
+            $plants = is_array($request->plants) ? $request->plants : [$request->plants];
+            $query->whereHas('equipment', function($q) use ($plants) {
+                $q->whereIn('plant_id', $plants);
+            });
+        }
+
+        // Filter by Inspectors (Multi-select)
+        if ($request->filled('inspectors')) {
+            $inspectorIds = is_array($request->inspectors) ? $request->inspectors : [$request->inspectors];
+            $query->whereIn('inspector_id', $inspectorIds);
         }
 
         // Filter by Date Range
@@ -58,12 +76,14 @@ class InspectionController extends Controller
             $query->where('status', $request->status);
         }
         
-        $inspections = $query->latest()->paginate(20)->withQueryString(); // Keep filters in pagination links
+        $inspections = $query->latest()->paginate(20)->withQueryString();
 
-        // Get list of inspectors for the filter dropdown
+        // Get filter options
         $inspectors = User::where('role', 'inspector')->get();
+        $plants = \App\Models\Plant::all();
+        $equipmentTypes = Equipment::distinct()->pluck('equipment_type')->filter()->values();
         
-        return view('inspections.index', compact('inspections', 'inspectors'));
+        return view('inspections.index', compact('inspections', 'inspectors', 'plants', 'equipmentTypes'));
     }
 
     public function bulkDownload(Request $request)
