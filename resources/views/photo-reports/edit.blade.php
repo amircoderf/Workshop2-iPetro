@@ -72,6 +72,14 @@
                             <textarea name="custom_finding" rows="3" 
                                 class="w-full border rounded px-3 py-2 mt-1 focus:ring focus:ring-blue-200"
                                 placeholder="Describe the finding...">{{ old('custom_finding', $photoReport->custom_finding ?? '') }}</textarea>
+
+                            <div class="mt-2 flex items-center">
+                                <input type="checkbox" name="save_custom_finding_to_master" id="save_finding_check" value="1" 
+                                    class="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-300 focus:ring focus:ring-blue-200 focus:ring-opacity-50">
+                                <label for="save_finding_check" class="ml-2 text-sm text-gray-600 font-medium">
+                                    Save to Standard List? (For future use)
+                                </label>
+                            </div>
                         </div>
                     </div>
 
@@ -95,9 +103,17 @@
 
                         <div id="custom_recommendation_box" class="hidden">
                             <label class="text-xs text-gray-600 font-bold uppercase">Custom Recommendation Details:</label>
-                            <textarea name="custom_recommendation" rows="3" 
-                                class="w-full border rounded px-3 py-2 mt-1 focus:ring focus:ring-green-200"
-                                placeholder="Describe the recommendation...">{{ old('custom_recommendation', $photoReport->custom_recommendation ?? '') }}</textarea>
+                                <textarea name="custom_recommendation" rows="3" 
+                                    class="w-full border rounded px-3 py-2 mt-1 focus:ring focus:ring-green-200"
+                                    placeholder="Describe the recommendation...">{{ old('custom_recommendation', $photoReport->custom_recommendation ?? '') }}</textarea>
+
+                                <div class="mt-2 flex items-center">
+                                    <input type="checkbox" name="save_custom_recommendation_to_master" id="save_recommendation_check" value="1" 
+                                        class="rounded border-gray-300 text-green-600 shadow-sm focus:border-green-300 focus:ring focus:ring-green-200 focus:ring-opacity-50">
+                                    <label for="save_recommendation_check" class="ml-2 text-sm text-gray-600 font-medium">
+                                        Save to Standard List? (For future use)
+                                    </label>
+                                </div>
                         </div>
                     </div>
 

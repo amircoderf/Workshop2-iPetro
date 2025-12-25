@@ -78,16 +78,31 @@ class PhotoReportController extends Controller
         // 2. SAVE LOGIC (If validation passes)
         $photo->update(['caption' => $request->caption]);
 
-        // Logic: Mutual Exclusion
+        // Logic: Mutual Exclusion for FINDINGS
         $findingId = $request->finding_id;
         $customFinding = $request->custom_finding;
 
         if ($findingId && $findingId !== 'custom') {
             $customFinding = null; 
         } elseif ($findingId === 'custom') {
-            $findingId = null;     
+            $findingId = null; 
+            
+            // --- NEW: CHECKBOX LOGIC FOR FINDINGS ---
+            // If user checked "Save to Standard List", add it to the master table
+            if ($request->has('save_custom_finding_to_master') && !empty($customFinding)) {
+                \App\Models\Finding::firstOrCreate(
+                    ['description' => $customFinding], // Prevent duplicates
+                    [
+                        'is_active' => 0,       // Keep hidden (0) until Admin approves
+                        'is_predefined' => 0,   // Mark as User-created
+                        'category' => 'General'
+                    ]
+                );
+            }
+            // ----------------------------------------
         }
 
+        // Logic: Mutual Exclusion for RECOMMENDATIONS
         $recommendationId = $request->recommendation_id;
         $customRecommendation = $request->custom_recommendation;
 
@@ -95,6 +110,19 @@ class PhotoReportController extends Controller
             $customRecommendation = null;
         } elseif ($recommendationId === 'custom') {
             $recommendationId = null;
+
+            // --- NEW: CHECKBOX LOGIC FOR RECOMMENDATIONS ---
+            // If user checked "Save to Standard List", add it to the master table
+            if ($request->has('save_custom_recommendation_to_master') && !empty($customRecommendation)) {
+                \App\Models\Recommendation::firstOrCreate(
+                    ['description' => $customRecommendation],
+                    [
+                        'is_active' => 0,       // Keep hidden (0)
+                        'is_predefined' => 0    // Mark as User-created
+                    ]
+                );
+            }
+            // -----------------------------------------------
         }
 
         $photo->photoReport()->updateOrCreate(
