@@ -32,10 +32,17 @@ class FindingController extends Controller
 
     public function store(Request $request)
     {
+        // We added 'is_active' => 'boolean' to the list below
         $validated = $request->validate([
             'description' => 'required|string',
             'category' => 'required|in:internal,external',
+            'is_active' => 'boolean', 
         ]);
+
+        // Default to true (Active) if not specified
+        if (!isset($validated['is_active'])) {
+            $validated['is_active'] = true;
+        }
 
         Finding::create($validated);
 
@@ -55,11 +62,16 @@ class FindingController extends Controller
 
     public function update(Request $request, Finding $finding)
     {
+        // 1. Remove the dd() so the code can finish running.
+
+        // 2. Update Validation to allow any category string (since you use 'General')
         $validated = $request->validate([
             'description' => 'required|string',
-            'category' => 'required|in:internal,external',
+            'category' => 'required|string', // Changed from strict list to just 'string'
+            'is_active' => 'boolean',
         ]);
 
+        // 3. Force update
         $finding->update($validated);
 
         return redirect()->route('findings.index')

@@ -29,7 +29,13 @@ class RecommendationController extends Controller
     {
         $validated = $request->validate([
             'description' => 'required|string',
+            'is_active' => 'boolean', 
         ]);
+
+        // Default to Active if missing
+        if (!isset($validated['is_active'])) {
+            $validated['is_active'] = true;
+        }
 
         Recommendation::create($validated);
 
@@ -51,6 +57,9 @@ class RecommendationController extends Controller
     {
         $validated = $request->validate([
             'description' => 'required|string',
+            // If you have a category, keep it simple like this:
+            // 'category' => 'nullable|string', 
+            'is_active' => 'boolean', // <--- THIS IS THE KEY
         ]);
 
         $recommendation->update($validated);

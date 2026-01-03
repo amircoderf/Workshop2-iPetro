@@ -5,7 +5,9 @@
 @section('content')
 <div class="mb-6 flex justify-between items-center">
     <h1 class="text-3xl font-bold text-gray-900">Finding Library</h1>
-    @if(Auth::user()->isAdmin())
+    
+    {{-- MODIFIED: Allow Managers AND Admins to see these buttons --}}
+    @if(Auth::user()->role !== 'inspector')
     <div class="flex gap-2">
         <a href="{{ route('findings.download-csv-template') }}" class="bg-green-600 text-white px-4 py-2 rounded-lg">
             <i class="fas fa-download mr-2"></i>Download Template
@@ -32,7 +34,6 @@
 </div>
 @endif
 
-<!-- Search and Filter -->
 <div class="bg-white rounded-lg shadow-md p-4 mb-4">
     <form method="GET" action="{{ route('findings.index') }}" class="flex gap-3">
         <div class="flex-1">
@@ -64,8 +65,13 @@
             <tr>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Description</th>
                 <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Category</th>
-                @if(Auth::user()->isAdmin())
-                <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
+                
+                {{-- NEW COLUMN HEADER --}}
+                <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+
+                {{-- MODIFIED: Allow Managers AND Admins to see Action Header --}}
+                @if(Auth::user()->role === 'admin')
+                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
                 @endif
             </tr>
         </thead>
@@ -87,24 +93,48 @@
                     <span class="text-gray-400">-</span>
                     @endif
                 </td>
-                @if(Auth::user()->isAdmin())
-                <td class="px-6 py-4 whitespace-nowrap text-right text-sm">
-                    <a href="{{ route('findings.edit', $finding) }}" class="text-green-600 mr-3">
-                        <i class="fas fa-edit"></i>
-                    </a>
-                    <form action="{{ route('findings.destroy', $finding) }}" method="POST" class="inline" onsubmit="return confirm('Are you sure?');">
+
+                {{-- NEW COLUMN: STATUS DROPDOWN --}}
+                <td class="px-6 py-4 whitespace-nowrap text-center">
+                    @if(Auth::user()->role !== 'inspector')
+                        <form action="{{ route('findings.update', $finding) }}" method="POST">
+                            @csrf
+                            @method('PUT')
+                            <input type="hidden" name="description" value="{{ $finding->description }}">
+                            <input type="hidden" name="category" value="{{ $finding->category }}">
+
+                            <select name="is_active" onchange="this.form.submit()" 
+                                class="text-xs font-bold rounded-full px-3 py-1 border-0 cursor-pointer focus:ring-2 focus:ring-blue-500 {{ $finding->is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800' }}">
+                                <option value="1" {{ $finding->is_active ? 'selected' : '' }}>Active</option>
+                                <option value="0" {{ !$finding->is_active ? 'selected' : '' }}>Hidden</option>
+                            </select>
+                        </form>
+                    @else
+                        <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full {{ $finding->is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800' }}">
+                            {{ $finding->is_active ? 'Active' : 'Hidden' }}
+                        </span>
+                    @endif
+                </td>
+
+                {{-- RESTRICTED: Only Admins can see Edit/Delete buttons --}}
+                @if(Auth::user()->role === 'admin')
+                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm">
+                        <a href="{{ route('findings.edit', $finding) }}" class="text-green-600 mr-3">
+                            <i class="fas fa-edit"></i>
+                        </a>
+                        <form action="{{ route('findings.destroy', $finding) }}" method="POST" class="inline" onsubmit="return confirm('Are you sure?');">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="text-red-600">
                             <i class="fas fa-trash"></i>
                         </button>
-                    </form>
-                </td>
+                        </form>
+                    </td>
                 @endif
             </tr>
             @empty
             <tr>
-                <td colspan="{{ Auth::user()->isAdmin() ? 6 : 5 }}" class="px-6 py-4 text-center text-gray-500">
+                <td colspan="{{ Auth::user()->role !== 'inspector' ? 7 : 6 }}" class="px-6 py-4 text-center text-gray-500">
                     <i class="fas fa-search text-4xl mb-2 text-gray-300"></i>
                     <p>No findings in the library yet.</p>
                 </td>
@@ -118,7 +148,6 @@
     {{ $findings->links() }}
 </div>
 
-<!-- CSV Import Modal -->
 <div id="csvImportModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
     <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
         <div class="flex justify-between items-center mb-4">

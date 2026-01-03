@@ -38,4 +38,10 @@ class Inspection extends Model
     {
         return $this->hasMany(Photo::class)->orderBy('order');
     }
+
+    public function rejectionReasons()
+    {
+        return $this->belongsToMany(RejectionReason::class, 'inspection_rejection_reason')
+                    ->withTimestamps();
+    }
 }

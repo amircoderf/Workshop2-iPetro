@@ -6,6 +6,7 @@ use App\Models\Inspection;
 use App\Models\Equipment;
 use App\Models\Photo;
 use App\Models\User;
+use App\Models\RejectionReason;
 use App\Models\Activity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -193,7 +194,7 @@ class InspectionController extends Controller
         
         // Create notification for inspector
         Activity::create([
-            'action' => 'New Assignment',
+            'action' => 'New Inspection',
             'details' => "You have been assigned to inspection <strong>{$reportNo}</strong> for equipment {$equipment->tag_no}",
             'user_id' => $validated['inspector_id'],
             'subject_id' => $inspection->id,
@@ -206,131 +207,176 @@ class InspectionController extends Controller
     public function show(Inspection $inspection)
     {
         $inspection->load(['inspector', 'manager', 'equipment.plant', 'equipment.photos', 'photos.photoReport.finding', 'photos.photoReport.recommendation']);
-        
-        return view('inspections.show', compact('inspection'));
+        $rejectionReasons = RejectionReason::all();
+        return view('inspections.show', compact('inspection', 'rejectionReasons'));
     }
 
     public function update(Request $request, Inspection $inspection)
-{
-    $validated = $request->validate([
-        'status' => 'nullable|in:draft,pending,approved,rejected',
-        'rejection_reason' => 'required_if:status,rejected|nullable|string|max:1000',
-    ]);
+    {
+        // 1. Updated Validation to handle Array inputs and Custom Text
+        $validated = $request->validate([
+            'status' => 'nullable|in:draft,pending,approved,rejected',
+            'rejection_reason_ids' => 'nullable|array',
+            'rejection_reason_ids.*' => 'exists:rejection_reasons,id',
+            'custom_rejection_reason' => 'nullable|string|max:1000',
+            'save_custom_reason' => 'nullable|boolean',
+        ]);
 
-    if (isset($validated['status'])) {
-        $user = Auth::user();
-        $newStatus = $validated['status'];
+        if (isset($validated['status'])) {
+            $user = Auth::user();
+            $newStatus = $validated['status'];
 
-        // Inspector workflow
-        if ($user->isInspector()) {
-            if (($inspection->status === 'draft' || $inspection->status === 'rejected') && $newStatus === 'pending') {
-                $inspection->update([
-                    'status' => $newStatus,
-                    'rejection_reason' => null, // clear reason on resubmit
-                ]);
-                
-                // Log activity
-                Activity::create([
-                    'action' => 'Submitted for Review',
-                    'details' => "Inspection <strong>{$inspection->report_no}</strong> submitted for manager review",
-                    'user_id' => Auth::id(),
-                    'subject_id' => $inspection->id,
-                ]);
-                
-                // Create notification for manager
-                Activity::create([
-                    'action' => 'New Submitted Report',
-                    'details' => "Inspector {$user->name} submitted inspection <strong>{$inspection->report_no}</strong> for your review",
-                    'user_id' => $inspection->manager_id,
-                    'subject_id' => $inspection->id,
-                ]);
-                
-                return back()->with('success', 'Inspection submitted for manager review.');
-            } else {
-                return back()->with('error', 'Invalid status change. You can only submit inspections for review.');
-            }
-        } 
-        
-        // Manager workflow
-        elseif ($user->isManager()) {
-             if (
-                  in_array($inspection->status, ['pending', 'rejected']) &&
-                  in_array($newStatus, ['approved', 'rejected'])
-                ) {
-
-                // If rejecting, save/update reason
-                if ($newStatus === 'rejected') {
+            // --- INSPECTOR WORKFLOW (Unchanged) ---
+            if ($user->isInspector()) {
+                if (($inspection->status === 'draft' || $inspection->status === 'rejected') && $newStatus === 'pending') {
                     $inspection->update([
-                    'status' => 'rejected',
-                    'rejection_reason' => $validated['rejection_reason'] ?? $inspection->rejection_reason,
+                        'status' => $newStatus,
+                        'rejection_reason' => null, // clear reason on resubmit
                     ]);
                     
-                    // Log activity for rejection
+                    // Clear the checkbox associations in the bridge table
+                    $inspection->rejectionReasons()->detach();
+
+                    // Log activity
                     Activity::create([
-                        'action' => 'Rejected Report',
-                        'details' => "Inspection <strong>{$inspection->report_no}</strong> was rejected by you",
+                        'action' => 'Submitted for Review',
+                        'details' => "Inspection <strong>{$inspection->report_no}</strong> submitted for manager review",
                         'user_id' => Auth::id(),
                         'subject_id' => $inspection->id,
                     ]);
                     
-                    // Log activity for inspector notification
+                    // Create notification for manager
                     Activity::create([
-                        'action' => 'Report Rejected',
-                        'details' => "Your inspection <strong>{$inspection->report_no}</strong> was rejected. Reason: {$validated['rejection_reason']}",
-                        'user_id' => $inspection->inspector_id,
+                        'action' => 'New Submitted Report',
+                        'details' => "Inspector {$user->name} submitted inspection <strong>{$inspection->report_no}</strong> for your review",
+                        'user_id' => $inspection->manager_id,
                         'subject_id' => $inspection->id,
                     ]);
                     
-                    $message = 'Inspection rejected. Inspector can revise and resubmit.';
-                } 
-                // If approving (even from rejected)
-                else {
-                    $inspection->update([
-                    'status' => 'approved',
-                    'rejection_reason' => null, // clear old rejection reason
-                ]);
+                    return back()->with('success', 'Inspection submitted for manager review.');
+                } else {
+                    return back()->with('error', 'Invalid status change. You can only submit inspections for review.');
+                }
+            } 
+            
+            // --- MANAGER WORKFLOW (Modified) ---
+            elseif ($user->isManager()) {
+                 if (
+                      in_array($inspection->status, ['pending', 'rejected']) &&
+                      in_array($newStatus, ['approved', 'rejected'])
+                    ) {
 
-                    // Log activity for approval
-                    Activity::create([
-                        'action' => 'Approved Report',
-                        'details' => "Inspection <strong>{$inspection->report_no}</strong> was approved by you",
-                        'user_id' => Auth::id(),
-                        'subject_id' => $inspection->id,
-                    ]);
+                    // [MODIFIED] If rejecting
+                    if ($newStatus === 'rejected') {
+                        
+                        // A. Get Inputs
+                        $selectedReasonIds = $request->input('rejection_reason_ids', []);
+                        $customReasonText = $request->input('custom_rejection_reason');
+                        $saveCustom = $request->boolean('save_custom_reason');
+
+                        // B. Validation Check (Must have at least one reason)
+                        if (empty($selectedReasonIds) && empty($customReasonText)) {
+                            return back()->with('error', 'Please select a reason or type a custom one.');
+                        }
+
+                        // C. Handle "Save Custom Reason" Logic
+                        if (!empty($customReasonText) && $saveCustom) {
+                            // Create or find existing reason
+                            $newReason = RejectionReason::firstOrCreate(['reason' => $customReasonText]);
+                            // Add the new ID to our list of IDs to sync
+                            $selectedReasonIds[] = $newReason->id;
+                        }
+
+                        // D. Sync to Bridge Table (Saves the relationships)
+                        $inspection->rejectionReasons()->sync($selectedReasonIds);
+
+                        // E. Generate Readable String for Legacy Column & Logs
+                        // Get names of checked reasons
+                        $reasonTexts = RejectionReason::whereIn('id', $selectedReasonIds)->pluck('reason')->toArray();
+
+                        // If custom text exists but wasn't saved to DB (one-time note), add it manually
+                        if (!empty($customReasonText) && !$saveCustom) {
+                            $reasonTexts[] = $customReasonText;
+                        }
+
+                        $finalReasonString = implode('; ', $reasonTexts);
+
+                        // F. Update Inspection
+                        $inspection->update([
+                            'status' => 'rejected',
+                            'rejection_reason' => $finalReasonString,
+                        ]);
+                        
+                        // Log activity for rejection
+                        Activity::create([
+                            'action' => 'Rejected Report',
+                            'details' => "Inspection <strong>{$inspection->report_no}</strong> was rejected by you",
+                            'user_id' => Auth::id(),
+                            'subject_id' => $inspection->id,
+                        ]);
+                        
+                        // Log activity for inspector notification
+                        Activity::create([
+                            'action' => 'Report Rejected',
+                            'details' => "Your inspection <strong>{$inspection->report_no}</strong> was rejected. Reason: {$finalReasonString}",
+                            'user_id' => $inspection->inspector_id,
+                            'subject_id' => $inspection->id,
+                        ]);
+                        
+                        $message = 'Inspection rejected. Inspector can revise and resubmit.';
+                    } 
                     
-                    // Log activity for inspector notification
-                    Activity::create([
-                        'action' => 'Report Approved',
-                        'details' => "Your inspection <strong>{$inspection->report_no}</strong> was approved",
-                        'user_id' => $inspection->inspector_id,
-                        'subject_id' => $inspection->id,
-                    ]);
+                    // If approving
+                    else {
+                        $inspection->update([
+                            'status' => 'approved',
+                            'rejection_reason' => null,
+                        ]);
 
-                    $message = 'Inspection approved successfully.';
+                        // Clean up bridge table
+                        $inspection->rejectionReasons()->detach();
+
+                        // Log activity for approval
+                        Activity::create([
+                            'action' => 'Approved Report',
+                            'details' => "Inspection <strong>{$inspection->report_no}</strong> was approved by you",
+                            'user_id' => Auth::id(),
+                            'subject_id' => $inspection->id,
+                        ]);
+                        
+                        // Log activity for inspector notification
+                        Activity::create([
+                            'action' => 'Report Approved',
+                            'details' => "Your inspection <strong>{$inspection->report_no}</strong> was approved",
+                            'user_id' => $inspection->inspector_id,
+                            'subject_id' => $inspection->id,
+                        ]);
+
+                        $message = 'Inspection approved successfully.';
+                    }
+
+                    return back()->with('success', $message);
                 }
 
-
-                return back()->with('success', $message);
-            }
-
-            // Optional: allow other status changes (e.g., revert rejected -> pending and approved -> pending)
-            elseif  ( in_array($inspection->status, ['rejected', 'approved']) &&
-                    $newStatus === 'pending'
-                    ) {
-                $inspection->update([
-                    'status' => $newStatus,
-                    'rejection_reason' => null, // clear reason when resubmitted
-                ]);
-                return back()->with('success', 'Inspection resubmitted for review.');
-            }
-            else {
-                return back()->with('error', 'Invalid status change for manager.');
+                // Optional: Revert Logic
+                elseif (in_array($inspection->status, ['rejected', 'approved']) && $newStatus === 'pending') {
+                    $inspection->update([
+                        'status' => $newStatus,
+                        'rejection_reason' => null,
+                    ]);
+                    // Clear bridge table
+                    $inspection->rejectionReasons()->detach();
+                    
+                    return back()->with('success', 'Inspection resubmitted for review.');
+                }
+                else {
+                    return back()->with('error', 'Invalid status change for manager.');
+                }
             }
         }
-    }
 
-    return back();
-}
+        return back();
+    }
 
     public function destroy(Inspection $inspection)
     {

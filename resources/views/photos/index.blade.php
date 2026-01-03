@@ -136,7 +136,7 @@
         
         @if(!$allGroupsValid)
         <div class="bg-red-100 text-red-800 px-4 py-2 rounded text-sm font-bold animate-pulse">
-            <i class="fas fa-exclamation-triangle mr-2"></i>Action Required: Some photos are missing findings/recommendations!
+            <i class="fas fa-exclamation-triangle mr-2"></i>Action Required: Submit incomplete photo grou
         </div>
         @endif
     </div>
@@ -306,19 +306,76 @@
         @endforeach
     </div>
 
-    <div class="mt-6 flex justify-end">
-        @if(!$allGroupsValid)
-             <button onclick="alert('You must add findings and recommendations to ALL photos before generating the report.')" class="bg-gray-400 text-white px-6 py-2 rounded cursor-not-allowed mr-2">
-                <i class="fas fa-eye mr-2"></i>Preview (Incomplete)
-            </button>
-        @else
-            <a href="{{ route('inspections.report.preview', $inspection) }}" class="bg-purple-600 text-white px-6 py-2 rounded hover:bg-purple-700 mr-2">
-                <i class="fas fa-eye mr-2"></i>Preview
-            </a>
-            <a href="{{ route('inspections.generate', $inspection) }}" class="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700">
-                <i class="fas fa-file-word mr-2"></i>Generate DOCX
-            </a>
-        @endif
+    {{-- LOGIC: Calculate Percentage --}}
+    @php
+        // 1. Get all photos as a single list (Flatten the groups)
+        $allPhotos = $groupedPhotos->flatten();
+        $totalPhotos = $allPhotos->count();
+
+        // 2. Filter to find completed photos
+        $completedPhotos = $allPhotos->filter(function($p) {
+            if (!$p->photoReport) return false;
+            $hasFinding = $p->photoReport->finding_id || !empty($p->photoReport->custom_finding) || !empty($p->photoReport->finding_text);
+            $hasRec = $p->photoReport->recommendation_id || !empty($p->photoReport->custom_recommendation) || !empty($p->photoReport->recommendation_text);
+            return $hasFinding && $hasRec;
+        })->count();
+
+        // 3. Calculate Stats
+        $percent = $totalPhotos > 0 ? round(($completedPhotos / $totalPhotos) * 100) : 0;
+        $missingCount = $totalPhotos - $completedPhotos;
+    @endphp
+
+    {{-- MODERN PILL DESIGN --}}
+    <div class="mt-8 flex justify-end">
+        <div class="inline-flex items-center bg-white border border-gray-200 shadow-lg rounded-full p-2 pl-6 gap-6 max-w-2xl w-full sm:w-auto transition-all hover:shadow-xl">
+            
+            {{-- Info Section --}}
+            <div class="flex-grow flex flex-col justify-center min-w-[200px]">
+                <div class="flex justify-between items-center text-xs font-bold mb-1.5">
+                    <span class="text-gray-400 uppercase tracking-wider">Report Progress</span>
+                    <span class="{{ $percent < 100 ? 'text-gray-800' : 'text-green-600' }}">{{ $percent }}%</span>
+                </div>
+                
+                {{-- Thin Bar --}}
+                <div class="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                    <div class="bg-gradient-to-r from-blue-500 to-purple-600 h-full transition-all duration-1000 ease-out" style="width: {{ $percent }}%"></div>
+                </div>
+
+                {{-- Status Text --}}
+                @if($percent < 100)
+                    <div class="mt-1 text-[10px] text-red-500 font-semibold animate-pulse">
+                        <i class="fas fa-circle text-[6px] mr-1 align-middle"></i> Complete {{ $missingCount }} photo(s) details to download report
+                    </div>
+                @endif
+            </div>
+
+            {{-- BUTTONS GROUP --}}
+            <div class="flex items-center gap-2">
+                
+                {{-- 1. PREVIEW BUTTON (Always Active) --}}
+                <a href="{{ route('inspections.report.preview', $inspection) }}" 
+                   class="w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-purple-100 hover:text-purple-600 transition"
+                   title="Preview Draft">
+                    <i class="fas fa-eye"></i>
+                </a>
+
+                {{-- 2. DOWNLOAD BUTTON (Locked if Incomplete) --}}
+                @if($percent < 100)
+                    <button type="button" 
+                            onclick="alert('Report Locked 🔒\n\nYou must complete {{ $missingCount }} photo(s) before you can download the final Word document.')" 
+                            class="bg-gray-100 text-gray-400 px-6 py-3 rounded-full font-bold text-sm cursor-not-allowed flex items-center transition whitespace-nowrap">
+                        <span>Download</span>
+                        <i class="fas fa-lock ml-2 text-xs"></i>
+                    </button>
+                @else
+                    <a href="{{ route('inspections.generate', $inspection) }}" 
+                       class="bg-gray-900 text-white px-6 py-3 rounded-full font-bold text-sm hover:bg-black transition shadow-md flex items-center transform hover:scale-105 active:scale-95 whitespace-nowrap">
+                        <span>Download Report</span>
+                        <i class="fas fa-file-word ml-2 text-lg"></i>
+                    </a>
+                @endif
+            </div>
+        </div>
     </div>
 </div>
 @else

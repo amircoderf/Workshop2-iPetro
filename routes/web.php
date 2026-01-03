@@ -1,5 +1,5 @@
 <?php
-// routes/web.php
+
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ManagerInspectorController;
 use App\Http\Controllers\FindingController;
@@ -24,10 +24,6 @@ Route::middleware(['auth'])->group(function () {
     // Dashboard
     Route::get('/dashboard', function () {
         $data = [];
-        
-        // Admin doesn't need specific data for dashboard
-        // Quick actions are static links in the view
-        
         return view('dashboard', $data);
     })->name('dashboard');
     
@@ -48,6 +44,28 @@ Route::middleware(['auth'])->group(function () {
 
     // Inspections
     Route::resource('inspections', InspectionController::class);
+
+    // ============================================================
+    // FINDINGS & RECOMMENDATIONS (MANAGER & ADMIN ACCESS)
+    // ============================================================
+    
+    // Findings - Import/Export/Templates
+    Route::get('findings/export/json', [FindingController::class, 'export'])->name('findings.export');
+    Route::post('findings/import/json', [FindingController::class, 'import'])->name('findings.import');
+    Route::get('findings/download-csv-template', [FindingController::class, 'downloadCsvTemplate'])->name('findings.download-csv-template');
+    Route::post('findings/import-csv', [FindingController::class, 'importCsv'])->name('findings.import-csv');
+    // The Main Resource (Create, Edit, Update, Destroy) - EXCLUDING index
+    Route::resource('findings', FindingController::class)->except(['index']);
+
+    // Recommendations - Import/Export/Templates
+    Route::get('recommendations/export/json', [RecommendationController::class, 'export'])->name('recommendations.export');
+    Route::post('recommendations/import/json', [RecommendationController::class, 'import'])->name('recommendations.import');
+    Route::get('recommendations/download-csv-template', [RecommendationController::class, 'downloadCsvTemplate'])->name('recommendations.download-csv-template');
+    Route::post('recommendations/import-csv', [RecommendationController::class, 'importCsv'])->name('recommendations.import-csv');
+    // The Main Resource (Create, Edit, Update, Destroy) - EXCLUDING index
+    Route::resource('recommendations', RecommendationController::class)->except(['index']);
+
+    // ============================================================
 
     // Photos
     Route::prefix('inspections/{inspection}/photos')->name('photos.')->group(function () {
@@ -70,18 +88,15 @@ Route::middleware(['auth'])->group(function () {
     
     // Reports
     Route::prefix('inspections')->name('inspections.')->group(function () {
-        // Report Preview and Generation
-        Route::get('{inspection}/report/preview', [ReportController::class, 'preview'])
-            ->name('report.preview');
-        Route::put('{inspection}/report/update', [ReportController::class, 'updateFromPreview'])
-            ->name('report.update');
-        Route::get('{inspection}/report/docx', [ReportController::class, 'generateDocx'])
-            ->name('generate');
-        Route::get('{inspection}/report/preview-docx', [ReportController::class, 'previewDocx'])
-            ->name('preview');
+        Route::get('{inspection}/report/preview', [ReportController::class, 'preview'])->name('report.preview');
+        Route::put('{inspection}/report/update', [ReportController::class, 'updateFromPreview'])->name('report.update');
+        Route::get('{inspection}/report/docx', [ReportController::class, 'generateDocx'])->name('generate');
+        Route::get('{inspection}/report/preview-docx', [ReportController::class, 'previewDocx'])->name('preview');
     });
 
-    // Admin-Only: User, Plants & Equipment Management
+    // ============================================================
+    // ADMIN ONLY AREA (STRICT)
+    // ============================================================
     Route::middleware(['admin'])->group(function () {
         // User Management
         Route::resource('users', UserController::class);
@@ -94,27 +109,20 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('equipment-photos/{photo}', [EquipmentController::class, 'deletePhoto'])->name('equipment.delete-photo');
         Route::resource('equipment', EquipmentController::class)->except(['index', 'show']);
         
-        // Finding & Recommendation Library Management
-        Route::get('findings/export/json', [FindingController::class, 'export'])->name('findings.export');
-        Route::post('findings/import/json', [FindingController::class, 'import'])->name('findings.import');
-        Route::get('findings/download-csv-template', [FindingController::class, 'downloadCsvTemplate'])->name('findings.download-csv-template');
-        Route::post('findings/import-csv', [FindingController::class, 'importCsv'])->name('findings.import-csv');
-        Route::resource('findings', FindingController::class)->except(['index']);
-        
-        Route::get('recommendations/export/json', [RecommendationController::class, 'export'])->name('recommendations.export');
-        Route::post('recommendations/import/json', [RecommendationController::class, 'import'])->name('recommendations.import');
-        Route::get('recommendations/download-csv-template', [RecommendationController::class, 'downloadCsvTemplate'])->name('recommendations.download-csv-template');
-        Route::post('recommendations/import-csv', [RecommendationController::class, 'importCsv'])->name('recommendations.import-csv');
-        Route::resource('recommendations', RecommendationController::class)->except(['index']);
+        // NOTICE: Finding/Recommendation routes are REMOVED from here to prevent conflicts.
     });
 
-    // Read-Only: Plants & Equipment (All users can view)
+    // ============================================================
+    // READ-ONLY & LIST ROUTES (ACCESSIBLE TO ALL AUTHENTICATED USERS)
+    // ============================================================
+    
+    // Plants & Equipment Lists
     Route::get('plants', [PlantController::class, 'index'])->name('plants.index');
     Route::get('plants/{plant}', [PlantController::class, 'show'])->name('plants.show');
     Route::get('equipment', [EquipmentController::class, 'index'])->name('equipment.index');
     Route::get('equipment/{equipment}', [EquipmentController::class, 'show'])->name('equipment.show');
     
-    // Read-Only: Library (All users can view for selection)
+    // Library Lists (THIS WAS THE MISSING PART CAUSING THE CRASH)
     Route::get('findings', [FindingController::class, 'index'])->name('findings.index');
     Route::get('recommendations', [RecommendationController::class, 'index'])->name('recommendations.index');
 
@@ -126,5 +134,3 @@ Route::middleware(['auth'])->group(function () {
     // Bulk download
     Route::post('/inspections/bulk-download', [App\Http\Controllers\InspectionController::class, 'bulkDownload'])->name('inspections.bulk_download');
 });
-
-

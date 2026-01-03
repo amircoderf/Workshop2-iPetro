@@ -37,6 +37,27 @@
             @enderror
         </div>
 
+        @if(Auth::user()->role !== 'inspector') 
+        <div class="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-lg">
+            <label for="is_active" class="block text-sm font-bold text-gray-800 mb-2">
+                <i class="fas fa-toggle-on mr-1"></i> Availability Status
+            </label>
+            <p class="text-xs text-gray-500 mb-2">Controls if this finding appears in the dropdown menu for inspectors.</p>
+            
+            <select name="is_active" id="is_active" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                <option value="1" {{ $finding->is_active == 1 ? 'selected' : '' }}>Active (Visible to Everyone)</option>
+                <option value="0" {{ $finding->is_active == 0 ? 'selected' : '' }}>Hidden (Database Only)</option>
+            </select>
+        </div>
+        @else
+            <div class="mb-6">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Status</label>
+                <span class="px-3 py-1 rounded-full text-sm font-bold {{ $finding->is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800' }}">
+                    {{ $finding->is_active ? 'Active' : 'Hidden' }}
+                </span>
+                <input type="hidden" name="is_active" value="{{ $finding->is_active }}">
+            </div>
+        @endif
         <div class="flex justify-end gap-3">
             <a href="{{ route('findings.index') }}" class="px-6 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">Cancel</a>
             <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">

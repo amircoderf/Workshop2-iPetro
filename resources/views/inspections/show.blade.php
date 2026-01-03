@@ -195,111 +195,238 @@
 
 <!-- Actions -->
 <div class="bg-white rounded-lg shadow p-6 mt-6">
-    <h3 class="text-xl font-bold mb-4">
+    <h3 class="text-xl font-bold mb-6">
         @if(Auth::user()->isInspector())
             Inspector Actions
         @else
             Management Actions
         @endif
     </h3>
-    <div class="flex flex-wrap gap-4">
-        @if(Auth::user()->isInspector())
-            {{-- Inspector can submit draft or resubmit rejected inspection --}}
-            @if(in_array($inspection->status, ['draft', 'rejected']))
-                @php
-                    // Check if all photos have findings and recommendations
-                    $allPhotosComplete = $inspection->photos->count() > 0 && $inspection->photos->every(function($p) {
-                        if (!$p->photoReport) return false;
-                        $hasFinding = $p->photoReport->finding_id || !empty($p->photoReport->custom_finding) || !empty($p->photoReport->finding_text);
-                        $hasRec = $p->photoReport->recommendation_id || !empty($p->photoReport->custom_recommendation) || !empty($p->photoReport->recommendation_text);
-                        return $hasFinding && $hasRec;
-                    });
-                @endphp
-                
+
+    {{-- =======================
+         INSPECTOR ACTIONS
+       ======================= --}}
+    @if(Auth::user()->isInspector())
+        
+        @php
+            // Shared Logic: Check if all photos have findings/recommendations
+            $allPhotosComplete = $inspection->photos->count() > 0 && $inspection->photos->every(function($p) {
+                if (!$p->photoReport) return false;
+                $hasFinding = $p->photoReport->finding_id || !empty($p->photoReport->custom_finding) || !empty($p->photoReport->finding_text);
+                $hasRec = $p->photoReport->recommendation_id || !empty($p->photoReport->custom_recommendation) || !empty($p->photoReport->recommendation_text);
+                return $hasFinding && $hasRec;
+            });
+        @endphp
+
+        {{-- CASE 1: DRAFT STATUS (Standard Button Location) --}}
+        @if($inspection->status === 'draft')
+            <div class="mb-6">
                 @if($allPhotosComplete)
-                    <form method="POST" action="{{ route('inspections.update', $inspection) }}" class="inline">
-                        @csrf
-                        @method('PUT')
+                    <form method="POST" action="{{ route('inspections.update', $inspection) }}">
+                        @csrf @method('PUT')
                         <input type="hidden" name="status" value="pending">
-                        <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                            <i class="fas fa-paper-plane mr-2"></i>
-                            @if($inspection->status === 'rejected')
-                                Resubmit for Review
-                            @else
-                                Submit for Review
-                            @endif
+                        <button type="submit" class="w-full sm:w-auto bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 shadow flex items-center justify-center font-semibold transition">
+                            <i class="fas fa-paper-plane mr-2"></i> Submit for Review
                         </button>
                     </form>
                 @else
-                    <div class="bg-yellow-50 border border-yellow-300 text-yellow-800 px-4 py-2 rounded">
-                        <i class="fas fa-info-circle mr-2"></i>
-                        @if($inspection->photos->count() == 0)
-                            Upload photos and complete all findings before submitting for review.
-                        @else
-                            Complete all photo findings and recommendations before submitting for review.
-                        @endif
+                    <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r">
+                        <div class="flex">
+                            <div class="flex-shrink-0"><i class="fas fa-info-circle text-yellow-400"></i></div>
+                            <div class="ml-3">
+                                <p class="text-sm text-yellow-700 font-medium">Please complete all findings and recommendations before submitting.</p>
+                            </div>
+                        </div>
                     </div>
                 @endif
-            @endif
-            
-            @if($inspection->status === 'rejected')
-                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-2 rounded space-y-1">
-                    <div>
-                        <i class="fas fa-exclamation-triangle mr-2"></i>
-                        This inspection was rejected by the manager. Please review and resubmit.
-                    </div>
-                    @if($inspection->rejection_reason)
-                        <div class="text-sm text-red-700 mt-1">
-                            <strong>Reason:</strong> {{ $inspection->rejection_reason }}
-                        </div>
-                    @endif
-                </div>
-            @endif
-        @endif
-        
-        @if(Auth::user()->isManager())
-            @if(in_array($inspection->status, ['pending', 'rejected']))
-                <div>
-                    <form method="POST" action="{{ route('inspections.update', $inspection) }}">
-                        @csrf
-                        @method('PUT')
-                        <input type="hidden" name="status" value="approved">
-                        <button type="submit" 
-                            onclick="return confirm('Are you sure you want to approve this inspection?')"
-                            class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
-                            <i class="fas fa-check-circle mr-2"></i>Approve
-                        </button>
-                    </form>
-
-                </div>
-
-                <div>
-                    <form method="POST" action="{{ route('inspections.update', $inspection) }}">
-                        @csrf
-                        @method('PUT')
-                        <input type="hidden" name="status" value="rejected">
-                        <textarea name="rejection_reason" required
-                            class="w-full border rounded px-2 py-1 text-sm mb-2"
-                            placeholder="Enter reason for rejection"></textarea>
-                        <button type="submit" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
-                            <i class="fas fa-times-circle mr-2"></i>Reject
-                        </button>
-                    </form>
-                </div>
-            @endif
-
-            <div>
-                <form method="POST" action="{{ route('inspections.destroy', $inspection) }}"
-                    onsubmit="return confirm('Are you sure you want to delete this inspection? All photos and reports will be deleted.')">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">
-                        <i class="fas fa-trash mr-2"></i>Delete
-                    </button>
-                </form>
             </div>
         @endif
 
-    </div>
+        {{-- CASE 2: REJECTED STATUS (Button Moved INSIDE the Box) --}}
+        @if($inspection->status === 'rejected')
+            <div class="bg-white border border-red-200 rounded-lg shadow-sm overflow-hidden mb-6">
+                {{-- Header --}}
+                <div class="bg-red-50 px-4 py-3 border-b border-red-100 flex items-center">
+                    <div class="bg-red-100 rounded-full p-2 mr-3">
+                        <i class="fas fa-clipboard-check text-red-600"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-red-800 font-bold">Corrections Required</h4>
+                        <p class="text-red-600 text-xs">Please address the following items before resubmitting.</p>
+                    </div>
+                </div>
+
+                {{-- The Checklist --}}
+                <div class="p-4 bg-white">
+                    <ul class="space-y-3">
+                        @php
+                            $reasons = explode(';', $inspection->rejection_reason);
+                        @endphp
+
+                        @foreach($reasons as $reason)
+                            @if(trim($reason) !== '')
+                                <li class="flex items-start text-sm text-gray-700">
+                                    <i class="fas fa-exclamation-circle text-red-500 mt-0.5 mr-3 flex-shrink-0"></i>
+                                    <span class="leading-snug">{{ trim($reason) }}</span>
+                                </li>
+                            @endif
+                        @endforeach
+                    </ul>
+                </div>
+
+                {{-- Footer Action Area (Button is here now) --}}
+                <div class="bg-gray-50 px-4 py-3 border-t border-gray-100 flex justify-end items-center">
+                    @if($allPhotosComplete)
+                        <form method="POST" action="{{ route('inspections.update', $inspection) }}">
+                            @csrf @method('PUT')
+                            <input type="hidden" name="status" value="pending">
+                            <button type="submit" class="bg-blue-600 text-white px-5 py-2 rounded hover:bg-blue-700 text-sm font-semibold shadow-sm transition flex items-center">
+                                <i class="fas fa-paper-plane mr-2"></i> Resubmit for Review
+                            </button>
+                        </form>
+                    @else
+                        <div class="flex items-center text-red-500 text-xs italic">
+                            <i class="fas fa-exclamation-circle mr-1"></i>
+                            Complete findings to enable resubmission
+                        </div>
+                    @endif
+                </div>
+            </div>
+        @endif
+
+    @endif
+
+    {{-- =======================
+         MANAGEMENT ACTIONS
+       ======================= --}}
+    @if(Auth::user()->isManager())
+        
+        {{-- CASE 1: PENDING (Action Required) --}}
+        @if($inspection->status === 'pending')
+            
+            {{-- Top Row: Primary Actions (Approve & Delete) --}}
+            <div class="flex items-center justify-between gap-4 mb-6">
+                {{-- Approve Button (Prominent) --}}
+                <form method="POST" action="{{ route('inspections.update', $inspection) }}">
+                    @csrf @method('PUT')
+                    <input type="hidden" name="status" value="approved">
+                    <button type="submit" 
+                        onclick="return confirm('Are you sure you want to approve this inspection?')"
+                        class="bg-green-600 text-white px-6 py-2.5 rounded-lg hover:bg-green-700 shadow transition flex items-center font-semibold">
+                        <i class="fas fa-check-circle mr-2"></i> Approve Inspection
+                    </button>
+                </form>
+
+                {{-- Delete Button (Subtle/Secondary) --}}
+                <form method="POST" action="{{ route('inspections.destroy', $inspection) }}"
+                    onsubmit="return confirm('Are you sure you want to delete this inspection? All photos and reports will be deleted.')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="text-gray-400 hover:text-red-600 text-sm font-medium px-4 py-2 flex items-center transition">
+                        <i class="fas fa-trash mr-2"></i> Delete
+                    </button>
+                </form>
+            </div>
+
+            {{-- Divider --}}
+            <div class="relative mb-6">
+                <div class="absolute inset-0 flex items-center" aria-hidden="true">
+                    <div class="w-full border-t border-gray-300"></div>
+                </div>
+                <div class="relative flex justify-center">
+                    <span class="px-2 bg-white text-sm text-gray-500">OR</span>
+                </div>
+            </div>
+
+            {{-- Rejection Section (Using HTML5 Details for Native Toggle) --}}
+            <details class="group border border-red-200 bg-red-50 rounded-lg open:shadow-md transition-all">
+                {{-- The "Button" Part --}}
+                <summary class="flex items-center justify-between cursor-pointer p-4 list-none text-red-700 font-semibold hover:bg-red-100 rounded-lg group-open:rounded-b-none">
+                    <span class="flex items-center"><i class="fas fa-times-circle mr-2"></i> Reject Inspection...</span>
+                    <span class="transform transition-transform group-open:rotate-180 text-red-400"><i class="fas fa-chevron-down"></i></span>
+                </summary>
+                
+                {{-- The Form Content (Hidden by default, shows when clicked) --}}
+                <div class="p-4 border-t border-red-200 bg-white rounded-b-lg">
+                    <form method="POST" action="{{ route('inspections.update', $inspection) }}" id="rejectForm">
+                        @csrf @method('PUT')
+                        <input type="hidden" name="status" value="rejected">
+                        
+                        <div class="mb-4">
+                            <label class="block text-gray-700 text-xs uppercase tracking-wide font-bold mb-2">Select Reason(s):</label>
+                            <div class="max-h-48 overflow-y-auto border border-gray-200 rounded bg-gray-50 p-2">
+                                @foreach($rejectionReasons as $reason)
+                                    <div class="flex items-start mb-2 last:mb-0 hover:bg-white p-1 rounded transition"> 
+                                        <input type="checkbox" id="reason_{{ $reason->id }}" name="rejection_reason_ids[]" value="{{ $reason->id }}" 
+                                               class="mt-1 mr-3 h-4 w-4 text-red-600 border-gray-300 rounded focus:ring-red-500">
+                                        <label for="reason_{{ $reason->id }}" class="text-sm text-gray-700 cursor-pointer select-none">
+                                            {{ $reason->reason }}
+                                        </label>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="block text-gray-700 text-xs uppercase tracking-wide font-bold mb-2">Custom Note:</label>
+                            <textarea name="custom_rejection_reason" 
+                                    class="w-full border border-gray-300 rounded-lg p-3 text-sm text-gray-700 placeholder-gray-400 focus:border-red-500 focus:ring-1 focus:ring-red-500 focus:outline-none shadow-sm transition duration-150 ease-in-out" 
+                                    rows="3" 
+                                    placeholder="Add specific details here..."></textarea>                            <div class="mt-2 flex items-center">
+                                <input type="checkbox" id="save_custom" name="save_custom_reason" value="1" class="rounded text-red-600 focus:ring-red-500 mr-2">
+                                <label for="save_custom" class="text-xs text-gray-500 cursor-pointer">Save this note to database for future use</label>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end">
+                            <button type="submit" class="bg-red-600 text-white px-6 py-2 rounded shadow hover:bg-red-700 font-bold text-sm transition"
+                                    onclick="return confirm('Confirm rejection of this inspection?')">
+                                Confirm Rejection
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </details>
+
+        {{-- CASE 2: APPROVED / REJECTED (Static View) --}}
+        @else
+            <div class="bg-gray-50 rounded-lg border border-gray-200 p-4 flex justify-between items-center">
+                @if($inspection->status === 'rejected')
+                    <div class="flex items-center text-red-700">
+                        <i class="fas fa-ban text-2xl mr-4"></i> 
+                        <div>
+                            <span class="font-bold block text-lg">Inspection Rejected</span>
+                            <span class="text-sm opacity-75">Waiting for inspector resubmission.</span>
+                        </div>
+                    </div>
+                @elseif($inspection->status === 'approved')
+                    <div class="flex items-center text-green-700">
+                        <i class="fas fa-check-circle text-2xl mr-4"></i> 
+                        <span class="font-bold text-lg">Inspection Approved</span>
+                    </div>
+                @endif
+
+                <div class="flex items-center gap-4">
+                     {{-- Revert Button (Only for Approved) --}}
+                     @if($inspection->status === 'approved')
+                        <form method="POST" action="{{ route('inspections.update', $inspection) }}">
+                            @csrf @method('PUT')
+                            <input type="hidden" name="status" value="pending">
+                            <button type="submit" class="text-sm text-yellow-600 hover:text-yellow-800 underline font-medium" onclick="return confirm('Revert to pending?')">
+                                Revert to Pending
+                            </button>
+                        </form>
+                    @endif
+
+                    <form method="POST" action="{{ route('inspections.destroy', $inspection) }}" onsubmit="return confirm('Delete inspection?')">
+                        @csrf @method('DELETE')
+                        <button type="submit" class="text-gray-400 hover:text-red-600 transition p-2" title="Delete Inspection">
+                            <i class="fas fa-trash text-lg"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        @endif
+
+    @endif
 </div>
 @endsection

@@ -206,6 +206,19 @@ return new class extends Migration
             $table->unsignedBigInteger('subject_id')->nullable();
             $table->timestamps();
         });
+
+        Schema::create('rejection_reasons', function (Blueprint $table) {
+            $table->id();
+            $table->string('reason');
+            $table->timestamps();
+        });
+
+        Schema::create('inspection_rejection_reason', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('inspection_id')->constrained()->onDelete('cascade');
+            $table->foreignId('rejection_reason_id')->constrained()->onDelete('cascade');
+            $table->timestamps();
+        });
     }
 
     /**
@@ -214,7 +227,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('photo_reports');
+        Schema::dropIfExists('inspection_rejection_reason');
         Schema::dropIfExists('recommendations');
+        Schema::dropIfExists('rejection_reasons');
         Schema::dropIfExists('findings');
         Schema::dropIfExists('photos');
         Schema::dropIfExists('inspections');
