@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 class Finding extends Model
 {
     protected $fillable = [
-        'description', 'category',
-        'is_predefined', 'is_active' // Keep existing fields
+        'description',
+        'is_predefined', 'is_active'
     ];
 
     protected function casts(): array

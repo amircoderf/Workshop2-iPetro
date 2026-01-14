@@ -263,18 +263,35 @@
             let pending = {{ $pending }};
             let approved = {{ $approved }};
             let rejected = {{ $rejected }};
+            let isManager = {{ Auth::user()->isManager() ? 'true' : 'false' }};
             
-            // 2. Define Default Data (Added 'Unfinished Assignments' with Purple color)
-            let chartLabels = ['Unfinished Assignments', 'Pending', 'Approved', 'Rejected'];
-            let chartData = [draft, pending, approved, rejected];
-            let chartColors = ['#9333ea', '#FACC15', '#22C55E', '#EF4444']; // Purple, Yellow, Green, Red
-
-            // 3. CHECK: Are all statuses zero? (Added 'draft === 0')
-            // If yes, we force a "Placeholder" ring so the chart isn't invisible.
-            if (draft === 0 && pending === 0 && approved === 0 && rejected === 0) {
-                chartLabels = ['Draft / No Status']; 
-                chartData = [1]; // Dummy value to make the ring appear
-                chartColors = ['#E5E7EB']; // Light Gray
+            // 2. Define Data based on User Role
+            let chartLabels, chartData, chartColors;
+            
+            if (isManager) {
+                // Manager: Show only Pending, Approved, Rejected
+                chartLabels = ['Pending', 'Approved', 'Rejected'];
+                chartData = [pending, approved, rejected];
+                chartColors = ['#FACC15', '#22C55E', '#EF4444']; // Yellow, Green, Red
+                
+                // Check if all are zero
+                if (pending === 0 && approved === 0 && rejected === 0) {
+                    chartLabels = ['No Data'];
+                    chartData = [1];
+                    chartColors = ['#E5E7EB']; // Light Gray
+                }
+            } else {
+                // Inspector: Show Unfinished Assignments, Pending, Approved, Rejected
+                chartLabels = ['Unfinished Assignments', 'Pending', 'Approved', 'Rejected'];
+                chartData = [draft, pending, approved, rejected];
+                chartColors = ['#9333ea', '#FACC15', '#22C55E', '#EF4444']; // Purple, Yellow, Green, Red
+                
+                // Check if all are zero
+                if (draft === 0 && pending === 0 && approved === 0 && rejected === 0) {
+                    chartLabels = ['No Data'];
+                    chartData = [1];
+                    chartColors = ['#E5E7EB']; // Light Gray
+                }
             }
 
             // 4. Render Chart

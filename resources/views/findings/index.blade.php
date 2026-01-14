@@ -43,17 +43,10 @@
                    placeholder="Search findings by description..." 
                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
         </div>
-        <div class="w-48">
-            <select name="category" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
-                <option value="">All Categories</option>
-                <option value="internal" {{ request('category') === 'internal' ? 'selected' : '' }}>Internal</option>
-                <option value="external" {{ request('category') === 'external' ? 'selected' : '' }}>External</option>
-            </select>
-        </div>
         <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
             <i class="fas fa-search mr-2"></i>Search
         </button>
-        @if(request('search') || request('category'))
+        @if(request('search'))
         <a href="{{ route('findings.index') }}" class="px-6 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
             <i class="fas fa-times mr-2"></i>Clear
         </a>
@@ -67,7 +60,6 @@
         <thead class="bg-gray-50">
             <tr>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
-                <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
                 <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                 @if(Auth::user()->role === 'admin')
                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
@@ -80,11 +72,6 @@
                 <td class="px-6 py-4">
                     <div class="text-sm text-gray-900">{{ $finding->description }}</div>
                 </td>
-                <td class="px-6 py-4 whitespace-nowrap text-center">
-                    <span class="px-2 py-1 text-xs font-semibold rounded-full {{ $finding->category === 'internal' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800' }}">
-                        {{ ucfirst($finding->category) }}
-                    </span>
-                </td>
 
                 {{-- Status Dropdown logic for Manager/Admin --}}
                 <td class="px-6 py-4 whitespace-nowrap text-center">
@@ -92,9 +79,8 @@
                         <form action="{{ route('findings.update', $finding) }}" method="POST">
                             @csrf
                             @method('PUT')
-                            {{-- We need these hidden inputs so the validation doesn't bitch --}}
+                            {{-- We need this hidden input so the validation doesn't bitch --}}
                             <input type="hidden" name="description" value="{{ $finding->description }}">
-                            <input type="hidden" name="category" value="{{ $finding->category }}">
 
                             <select name="is_active" onchange="this.form.submit()" 
                                 class="text-xs font-bold rounded-full px-3 py-1 border-0 cursor-pointer focus:ring-2 focus:ring-blue-500 transition {{ $finding->is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800' }}">
@@ -128,7 +114,7 @@
             </tr>
             @empty
             <tr>
-                <td colspan="4" class="px-6 py-4 text-center text-gray-500">
+                <td colspan="3" class="px-6 py-4 text-center text-gray-500">
                     No findings found.
                 </td>
             </tr>

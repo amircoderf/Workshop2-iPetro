@@ -21,10 +21,6 @@ class FindingController extends Controller
             $query->where('description', 'like', '%' . $request->search . '%');
         }
         
-        if ($request->filled('category')) {
-            $query->where('category', $request->category);
-        }
-        
         $findings = $query->latest()->paginate(15)->withQueryString();
         return view('findings.index', compact('findings'));
     }
@@ -72,11 +68,10 @@ class FindingController extends Controller
             
             $imported = 0;
             while (($data = fgetcsv($handle)) !== false) {
-                if (count($data) < 2) continue;
+                if (count($data) < 1) continue;
                 
                 Finding::create([
                     'description' => trim($data[0]),
-                    'category' => trim(strtolower($data[1])),
                     'is_active' => true,
                 ]);
                 $imported++;
@@ -99,9 +94,9 @@ class FindingController extends Controller
 
         $callback = function() {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['Description', 'Category']);
-            fputcsv($file, ['Sample Finding 1', 'internal']);
-            fputcsv($file, ['Sample Finding 2', 'external']);
+            fputcsv($file, ['Description']);
+            fputcsv($file, ['Sample Finding 1']);
+            fputcsv($file, ['Sample Finding 2']);
             fclose($file);
         };
 
@@ -112,7 +107,6 @@ class FindingController extends Controller
     {
         $data = $request->validate([
             'description' => 'required|string',
-            'category' => 'required|string',
         ]);
         $data['is_active'] = true;
         Finding::create($data);

@@ -50,24 +50,39 @@ class InspectionController extends Controller
 
         // Filter by Equipment Types (Multi-select support from Code 2)
         if ($request->filled('equipment_types')) {
-            $types = is_array($request->equipment_types) ? $request->equipment_types : [$request->equipment_types];
-            $query->whereHas('equipment', function($q) use ($types) {
-                $q->whereIn('equipment_type', $types);
-            });
+            $types = is_array($request->equipment_types) 
+                ? $request->equipment_types 
+                : explode(',', $request->equipment_types);
+            $types = array_filter($types); // Remove empty values
+            if (!empty($types)) {
+                $query->whereHas('equipment', function($q) use ($types) {
+                    $q->whereIn('equipment_type', $types);
+                });
+            }
         }
 
         // Filter by Plants (Multi-select support from Code 2)
         if ($request->filled('plants')) {
-            $plants = is_array($request->plants) ? $request->plants : [$request->plants];
-            $query->whereHas('equipment', function($q) use ($plants) {
-                $q->whereIn('plant_id', $plants);
-            });
+            $plants = is_array($request->plants) 
+                ? $request->plants 
+                : explode(',', $request->plants);
+            $plants = array_filter($plants); // Remove empty values
+            if (!empty($plants)) {
+                $query->whereHas('equipment', function($q) use ($plants) {
+                    $q->whereIn('plant_id', $plants);
+                });
+            }
         }
 
         // Filter by Inspectors (Multi-select support from Code 2)
         if ($request->filled('inspectors')) {
-            $inspectorIds = is_array($request->inspectors) ? $request->inspectors : [$request->inspectors];
-            $query->whereIn('inspector_id', $inspectorIds);
+            $inspectorIds = is_array($request->inspectors) 
+                ? $request->inspectors 
+                : explode(',', $request->inspectors);
+            $inspectorIds = array_filter($inspectorIds); // Remove empty values
+            if (!empty($inspectorIds)) {
+                $query->whereIn('inspector_id', $inspectorIds);
+            }
         }
 
         // Filter by Date Range
