@@ -45,6 +45,10 @@ Route::middleware(['auth'])->group(function () {
     // Inspections
     Route::resource('inspections', InspectionController::class);
 
+    // Email sending
+    Route::post('/inspections/{inspection}/send-email', [InspectionController::class, 'sendEmailToInspector'])
+    ->name('inspections.sendEmail');
+
     // ============================================================
     // FINDINGS & RECOMMENDATIONS (MANAGER & ADMIN ACCESS)
     // ============================================================
@@ -133,4 +137,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Bulk download
     Route::post('/inspections/bulk-download', [App\Http\Controllers\InspectionController::class, 'bulkDownload'])->name('inspections.bulk_download');
+
+    // Plant
+    // In routes/web.php
+Route::get('/plants/{plant}/equipment', [App\Http\Controllers\InspectionController::class, 'getEquipmentByPlant'])->name('plants.equipment');
 });

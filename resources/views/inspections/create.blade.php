@@ -11,31 +11,28 @@
             @csrf
 
             <div class="mb-4">
-                <label class="block text-gray-700 font-bold mb-2">Equipment</label>
-                <select name="equipment_id" required class="w-full border rounded px-3 py-2" id="equipment-select">
-                    <option value="">Select Equipment</option>
-                    @foreach($equipment as $equip)
-                        <option value="{{ $equip->id }}" 
-                                data-status="{{ $equip->status }}"
-                                data-type="{{ $equip->equipment_type }}"
-                                data-manufacturer="{{ $equip->manufacturer }}"
-                                data-serial="{{ $equip->serial_number }}"
-                                {{ $equip->status == 'out_of_service' ? 'disabled' : '' }}>
-                            {{ $equip->tag_no }} - {{ $equip->description }} ({{ $equip->plant->name }})
-                            @if($equip->equipment_type) - {{ $equip->equipment_type }} @endif
-                            @if($equip->status == 'standby') ⚠️ Standby @endif
-                            @if($equip->status == 'out_of_service') ❌ Out of Service @endif
+                <label class="block text-gray-700 font-bold mb-2">Plant</label>
+                <select id="plant-select" class="w-full border rounded px-3 py-2">
+                    <option value="">Select Plant</option>
+                    @foreach($plants as $plant)
+                        <option value="{{ $plant->id }}" {{ old('plant_id') == $plant->id ? 'selected' : '' }}>
+                            {{ $plant->name }}
                         </option>
                     @endforeach
+                </select>
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-gray-700 font-bold mb-2">Equipment</label>
+                <select name="equipment_id" required class="w-full border rounded px-3 py-2" id="equipment-select" disabled>
+                    <option value="">Select Plant First</option>
                 </select>
                 @error('equipment_id')
                     <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
                 @enderror
                 
-                <!-- Equipment Status Warning -->
                 <div id="equipment-warning" class="hidden mt-2 p-3 rounded-lg"></div>
                 
-                <!-- Equipment Details -->
                 <div id="equipment-details" class="hidden mt-3 p-3 bg-gray-50 rounded-lg">
                     <h4 class="text-sm font-semibold text-gray-700 mb-2">Equipment Details</h4>
                     <div class="grid grid-cols-2 gap-2 text-sm">
@@ -141,99 +138,160 @@
 </div>
 
 @push('scripts')
-<!-- Select2 CSS -->
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-<!-- Select2 JS -->
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
 <script>
 $(document).ready(function() {
-    // Initialize Select2 for Equipment dropdown
-    $('#equipment-select').select2({
-        placeholder: 'Search equipment by tag, description, or plant...',
+    // 1. Initialize Plant Select2
+    $('#plant-select').select2({
+        placeholder: 'Select Plant',
         allowClear: true,
-        width: '100%',
-        matcher: function(params, data) {
-            // If there are no search terms, return all data
-            if ($.trim(params.term) === '') {
-                return data;
-            }
-
-            // Do not display the item if there is no 'text' property
-            if (typeof data.text === 'undefined') {
-                return null;
-            }
-
-            // Search in text and data attributes
-            var searchText = params.term.toLowerCase();
-            var optionText = data.text.toLowerCase();
-            
-            // Get additional data attributes
-            var $option = $(data.element);
-            var type = ($option.data('type') || '').toString().toLowerCase();
-            var manufacturer = ($option.data('manufacturer') || '').toString().toLowerCase();
-            var serial = ($option.data('serial') || '').toString().toLowerCase();
-            
-            // Check if search term matches any field
-            if (optionText.indexOf(searchText) > -1 || 
-                type.indexOf(searchText) > -1 || 
-                manufacturer.indexOf(searchText) > -1 || 
-                serial.indexOf(searchText) > -1) {
-                return data;
-            }
-
-            return null;
-        }
+        width: '100%'
     });
 
-    // Initialize Select2 for Inspector dropdown
+    // 2. Initialize Equipment Select2
+    $('#equipment-select').select2({
+        placeholder: 'Select Plant First',
+        allowClear: true,
+        width: '100%'
+    });
+
+    // 3. Initialize Inspector Select2
     $('#inspector-select').select2({
         placeholder: 'Search inspector by name or qualification...',
         allowClear: true,
         width: '100%'
     });
 
-    // Trigger change event on equipment select to show details
-    $('#equipment-select').on('select2:select', function(e) {
-        $(this).trigger('change');
+    // --- AJAX LOGIC: Handle Plant Change ---
+    $('#plant-select').on('change', function() {
+        var plantId = $(this).val();
+        var $equipSelect = $('#equipment-select');
+
+        // Clear existing options
+        $equipSelect.empty().append('<option value="">Select Equipment</option>');
+        $equipSelect.prop('disabled', true);
+        
+        // Hide details box if plant changes
+        $('#equipment-details, #equipment-warning').addClass('hidden');
+
+        if (plantId) {
+            // Fetch equipment via AJAX
+            $.ajax({
+                url: '/plants/' + plantId + '/equipment',
+                type: 'GET',
+                dataType: 'json',
+                success: function(data) {
+                    if (data.length === 0) {
+                        $equipSelect.append('<option value="" disabled>No equipment found</option>');
+                    } else {
+                        // Loop through data and create options with data-attributes
+                        $.each(data, function(index, equip) {
+                            var label = equip.tag_no + ' - ' + equip.description;
+                            if (equip.equipment_type) label += ' - ' + equip.equipment_type;
+
+                            // Add status icons to text
+                            if(equip.status === 'standby') label += ' ⚠️ Standby';
+                            if(equip.status === 'out_of_service') label += ' ❌ Out of Service';
+
+                            // Create the option object
+                            var $option = $('<option>', {
+                                value: equip.id,
+                                text: label
+                            });
+
+                            // Attach data attributes for the "Details" script
+                            $option.attr('data-status', equip.status);
+                            $option.attr('data-type', equip.equipment_type);
+                            $option.attr('data-manufacturer', equip.manufacturer);
+                            $option.attr('data-serial', equip.serial_number);
+
+                            // Disable if out of service
+                            if(equip.status === 'out_of_service') {
+                                $option.prop('disabled', true);
+                            }
+
+                            $equipSelect.append($option);
+                        });
+                    }
+                    $equipSelect.prop('disabled', false);
+                    $equipSelect.trigger('change'); // Notify Select2 of updates
+                },
+                error: function(err) {
+                    console.error('Error fetching equipment:', err);
+                    $equipSelect.append('<option value="">Error loading data</option>');
+                }
+            });
+        } else {
+             $equipSelect.append('<option value="">Select Plant First</option>');
+             $equipSelect.trigger('change');
+        }
     });
+
+    // --- DETAILS LOGIC: Show details when Equipment is selected ---
+    // (This logic remains largely the same, but adapted for jQuery/Select2 events)
+    $('#equipment-select').on('change', function() {
+        // Get the selected option element
+        var selectedOption = $(this).find(':selected');
+        var val = $(this).val();
+
+        var details = $('#equipment-details');
+        var warning = $('#equipment-warning');
+
+        if (val) {
+            // Read data attributes using .data() or .attr()
+            var status = selectedOption.attr('data-status');
+            var type = selectedOption.attr('data-type');
+            var manufacturer = selectedOption.attr('data-manufacturer');
+            var serial = selectedOption.attr('data-serial');
+
+            // Populate details
+            details.removeClass('hidden');
+            $('#detail-type').text(type || 'Not specified');
+            $('#detail-manufacturer').text(manufacturer || 'Not specified');
+            $('#detail-serial').text(serial || 'Not specified');
+
+            // Handle Warnings
+            if (status === 'standby') {
+                warning.removeClass('hidden').attr('class', 'mt-2 p-3 rounded-lg bg-yellow-50 border-l-4 border-yellow-400')
+                    .html('<p class="text-sm text-yellow-700"><i class="fas fa-exclamation-triangle mr-2"></i>This equipment is currently on standby.</p>');
+            } else if (status === 'out_of_service') {
+                warning.removeClass('hidden').attr('class', 'mt-2 p-3 rounded-lg bg-red-50 border-l-4 border-red-400')
+                    .html('<p class="text-sm text-red-700"><i class="fas fa-ban mr-2"></i>This equipment is out of service.</p>');
+            } else {
+                warning.addClass('hidden');
+            }
+        } else {
+            details.addClass('hidden');
+            warning.addClass('hidden');
+        }
+    });
+
+    // --- CHECK: If this is a validation error reload, trigger plant change ---
+    var oldPlantId = "{{ old('plant_id') }}";
+    if(oldPlantId) {
+        $('#plant-select').val(oldPlantId).trigger('change');
+        // Note: Automatically re-selecting the old equipment ID is tricky with AJAX 
+        // because the list loads asynchronously. You might need extra logic here 
+        // if preserving the specific equipment selection on error is critical.
+    }
 });
 </script>
 
 <style>
-/* Style Select2 to match existing form styling */
+/* Kept your existing styles */
 .select2-container--default .select2-selection--single {
     height: 42px;
     border: 1px solid #d1d5db;
     border-radius: 0.375rem;
 }
-
 .select2-container--default .select2-selection--single .select2-selection__rendered {
     line-height: 42px;
     padding-left: 12px;
 }
-
 .select2-container--default .select2-selection--single .select2-selection__arrow {
     height: 40px;
-}
-
-.select2-dropdown {
-    border: 1px solid #d1d5db;
-    border-radius: 0.375rem;
-}
-
-.select2-container--default .select2-results__option--highlighted[aria-selected] {
-    background-color: #3b82f6;
-}
-
-.select2-search--dropdown .select2-search__field {
-    border: 1px solid #d1d5db;
-    border-radius: 0.375rem;
-    padding: 8px 12px;
-}
-
-.select2-container--default .select2-selection--single .select2-selection__placeholder {
-    color: #9ca3af;
 }
 </style>
 @endpush

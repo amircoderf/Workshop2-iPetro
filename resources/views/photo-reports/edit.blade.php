@@ -83,6 +83,27 @@
                         </div>
                     </div>
 
+                    <div class="mb-6 p-4 bg-gray-50 rounded border border-gray-200">
+                        <label class="block text-gray-800 font-bold mb-2">
+                            <i class="fas fa-tag mr-2 text-gray-500"></i>Finding Category
+                        </label>
+                        <div class="flex gap-6">
+                            <label class="inline-flex items-center cursor-pointer p-2 rounded hover:bg-gray-100 transition">
+                                <input type="radio" name="category" value="external" 
+                                    {{ old('category', $photoReport->category ?? 'external') == 'external' ? 'checked' : '' }}
+                                    class="form-radio text-blue-600 h-5 w-5 focus:ring-blue-500">
+                                <span class="ml-2 text-gray-700 font-medium">External</span>
+                            </label>
+                            
+                            <label class="inline-flex items-center cursor-pointer p-2 rounded hover:bg-gray-100 transition">
+                                <input type="radio" name="category" value="internal" 
+                                    {{ old('category', $photoReport->category ?? '') == 'internal' ? 'checked' : '' }}
+                                    class="form-radio text-blue-600 h-5 w-5 focus:ring-blue-500">
+                                <span class="ml-2 text-gray-700 font-medium">Internal</span>
+                            </label>
+                        </div>
+                    </div>
+
                     <div class="mb-6 p-4 bg-green-50 rounded border border-green-100 {{ $errors->has('recommendation_id') ? 'ring-2 ring-red-400' : '' }}">
                         <label class="block text-green-900 font-bold mb-2"><i class="fas fa-tools mr-2"></i>Recommendation</label>
                         
