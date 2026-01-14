@@ -1,13 +1,14 @@
 <?php
 // ============================================================================
 // FILE: app/Http/Controllers/ReportController.php
-// Updated to use PhpWord TemplateProcessor for DOCX generation
+// Updated to fix photo ordering (swapped images) issue
 // ============================================================================
 
 namespace App\Http\Controllers;
 
 use App\Models\Inspection;
 use App\Models\Photo;
+use Illuminate\Http\Request; // Added Request import
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpWord\TemplateProcessor;
 
@@ -23,13 +24,14 @@ class ReportController extends Controller
             abort(403, 'Unauthorized');
         }
 
-        // Load relationships
+        // Load relationships (Updated sort order)
         $inspection->load([
             'inspector',
             'manager',
             'equipment.plant',
             'photos' => function($query) {
-                $query->orderBy('order');
+                // FIX: Sort strictly by position, then by ID as fallback
+                $query->orderBy('group_position', 'asc')->orderBy('id', 'asc');
             },
             'photos.photoReport.finding',
             'photos.photoReport.recommendation'
@@ -70,26 +72,26 @@ class ReportController extends Controller
     /**
      * Get or create template file
      */
-private function getTemplate()
-{
-    $templatePath = resource_path('templates/inspection_template_corrected.docx');
+    private function getTemplate()
+    {
+        $templatePath = resource_path('templates/inspection_template_corrected.docx');
 
-    if (!file_exists($templatePath)) {
-        throw new \Exception('Template file not found at: ' . $templatePath);
+        if (!file_exists($templatePath)) {
+            throw new \Exception('Template file not found at: ' . $templatePath);
+        }
+
+        // Make sure the temp directory exists
+        $tempDir = storage_path('app/temp');
+        if (!is_dir($tempDir)) {
+            mkdir($tempDir, 0755, true); // create directory if missing
+        }
+
+        // Create a copy in temp directory
+        $tempPath = $tempDir . '/template_' . uniqid() . '.docx';
+        copy($templatePath, $tempPath);
+
+        return new TemplateProcessor($tempPath);
     }
-
-    // Make sure the temp directory exists
-    $tempDir = storage_path('app/temp');
-    if (!is_dir($tempDir)) {
-        mkdir($tempDir, 0755, true); // create directory if missing
-    }
-
-    // Create a copy in temp directory
-    $tempPath = $tempDir . '/template_' . uniqid() . '.docx';
-    copy($templatePath, $tempPath);
-
-    return new TemplateProcessor($tempPath);
-}
 
 
     /**
@@ -108,90 +110,133 @@ private function getTemplate()
             'inspector_name' => $inspection->inspector->name,
         ]);
 
-        // 🔹 Prepare front page summary - Group findings by External/Internal
-        $externalFindings = [];
-        $internalFindings = [];
-        $recommendations = [];
-        
+        // Get photos and FORCE SORT
         $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
+        
+        // FIX: Explicitly sort the collection by group_position
+        $groupedPhotos = $groupedPhotos->map(function ($photos) {
+            return $photos->sortBy('group_position')->values();
+        });
+
+        // 🔹 Prepare front page summary - Group findings by External/Internal
+        $externalItems = [];
+        $internalItems = [];
+        $seenKeys = []; // To prevent duplicates
         
         foreach ($groupedPhotos as $groupNumber => $photos) {
             foreach ($photos as $photo) {
                 if ($photo->photoReport) {
-                    // Get finding text and category
-                    $findingText = $this->formatFinding($photo, 0);
-                    $category = $photo->photoReport->finding ? $photo->photoReport->finding->category : null;
+                    // 1. Get raw text (custom or standard)
+                    $fText = $photo->photoReport->custom_finding ?? ($photo->photoReport->finding->description ?? null);
+                    $rText = $photo->photoReport->custom_recommendation ?? ($photo->photoReport->recommendation->description ?? null);
+
+                    // 2. Robust Category Check
+                    $rawCategory = $photo->photoReport->category 
+                                   ?? ($photo->photoReport->finding ? $photo->photoReport->finding->category : null) 
+                                   ?? 'external';
+                    $category = strtolower($rawCategory);
                     
-                    if ($findingText !== 'No finding documented') {
-                        if ($category === 'external') {
-                            $externalFindings[] = $findingText;
-                        } elseif ($category === 'internal') {
-                            $internalFindings[] = $findingText;
+                    // Only process if finding text exists
+                    if ($fText) {
+                        // Create unique signature
+                        $key = md5($fText . $rText . $category);
+                        
+                        if (!in_array($key, $seenKeys)) {
+                            $item = [
+                                'finding' => $fText,
+                                'recommendation' => $rText
+                            ];
+
+                            if ($category === 'internal') {
+                                $internalItems[] = $item;
+                            } else {
+                                $externalItems[] = $item;
+                            }
+                            $seenKeys[] = $key;
                         }
-                    }
-                    
-                    // Get recommendation text
-                    $recommendationText = $this->formatRecommendation($photo, 0);
-                    if ($recommendationText !== 'No recommendation documented') {
-                        $recommendations[] = $recommendationText;
                     }
                 }
             }
         }
         
-        // Format External findings with sub-numbering (1.1, 1.2, etc.) - NO HEADER
+        // 🔹 Format External Findings (1.x)
         $externalFindingsFormatted = '';
-        if (count($externalFindings) > 0) {
-            foreach ($externalFindings as $index => $finding) {
-                $externalFindingsFormatted .= "1." . ($index + 1) . " " . $finding . "\n";
+        if (count($externalItems) > 0) {
+            foreach ($externalItems as $index => $item) {
+                $externalFindingsFormatted .= "1." . ($index + 1) . " " . $item['finding'] . "\n";
             }
         }
         
-        // Format Internal findings with sub-numbering (2.1, 2.2, etc.) - NO HEADER
+        // 🔹 Format Internal Findings (2.x)
         $internalFindingsFormatted = '';
-        if (count($internalFindings) > 0) {
-            foreach ($internalFindings as $index => $finding) {
-                $internalFindingsFormatted .= "2." . ($index + 1) . " " . $finding . "\n";
+        if (count($internalItems) > 0) {
+            foreach ($internalItems as $index => $item) {
+                $internalFindingsFormatted .= "2." . ($index + 1) . " " . $item['finding'] . "\n";
             }
         }
         
-        // Format Recommendations with numbering - NO HEADER
+        // 🔹 Format Recommendations
         $recommendationsFormatted = '';
-        if (count($recommendations) > 0) {
-            foreach (array_unique($recommendations) as $index => $recommendation) {
-                $recommendationsFormatted .= ($index + 1) . ". " . $recommendation . "\n";
+        
+        // External Recommendations
+        foreach ($externalItems as $index => $item) {
+            $recText = $item['recommendation'];
+            $cleanRec = strtolower(trim($recText, " ."));
+            $isNil = empty($recText) || in_array($cleanRec, ['nil', 'n/a', 'null']);
+
+            if (!$isNil) {
+                $recommendationsFormatted .= "1." . ($index + 1) . " " . $recText . "\n";
+            }
+        }
+
+        // Internal Recommendations
+        foreach ($internalItems as $index => $item) {
+            $recText = $item['recommendation'];
+            $cleanRec = strtolower(trim($recText, " ."));
+            $isNil = empty($recText) || in_array($cleanRec, ['nil', 'n/a', 'null']);
+
+            if (!$isNil) {
+                $recommendationsFormatted .= "2." . ($index + 1) . " " . $recText . "\n";
             }
         }
         
-        // Set front page summary with separate variables
-        $template->setValue('external_findings', $externalFindingsFormatted);
-        $template->setValue('internal_findings', $internalFindingsFormatted);
-        $template->setValue('front_page_recommendations', $recommendationsFormatted);
+        if (empty($recommendationsFormatted)) {
+            $recommendationsFormatted = "No recommendations documented";
+        }
+        
+        // Set front page summary variables
+        $template->setValue('external_findings', trim($externalFindingsFormatted) ?: 'No findings documented');
+        $template->setValue('internal_findings', trim($internalFindingsFormatted) ?: 'No findings documented');
+        $template->setValue('front_page_recommendations', trim($recommendationsFormatted));
 
-        // 🔹 Prepare photo data - grouped photos (all photos in one row per group)
-        $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
+        // 🔹 Prepare photo data - grouped photos
         $rowData = [];
         
         foreach ($groupedPhotos as $groupNumber => $photos) {
-            // Each group becomes ONE row with up to 3 photos
             $row = [
                 'group_number' => $groupNumber,
                 'photo_label' => 'Photo ' . $groupNumber,
             ];
             
-            // Collect all findings and recommendations for this group
             $findings = [];
             $recommendations = [];
             
-            // Add data for each photo in the group (max 3)
-            foreach ($photos as $index => $photo) {
-                $position = $photo->group_position; // 1, 2, or 3
-                $row["photo{$position}_number"] = $photo->photo_number;
-                $row["photo{$position}_path"] = $photo->path ? storage_path('app/public/' . $photo->path) : null;
+            // FIX: Use manual counter to ensure 1, 2, 3 slots match sorted photos
+            $currentPosition = 1;
+
+            foreach ($photos as $photo) {
+                if ($currentPosition > 3) break;
+
+                // Force sequential numbering based on sorted order
+                $cleanPhotoNumber = $groupNumber . '.' . $currentPosition;
                 
-                // Collect findings and recommendations separately
-                $findings[] = $photo->photo_number . ': ' . $this->formatFinding($photo, 0);
-                $recommendations[] = $photo->photo_number . ': ' . $this->formatRecommendation($photo, 0);
+                $row["photo{$currentPosition}_number"] = $cleanPhotoNumber;
+                $row["photo{$currentPosition}_path"] = $photo->path ? storage_path('app/public/' . $photo->path) : null;
+                
+                $findings[] = $cleanPhotoNumber . ': ' . $this->formatFinding($photo, 0);
+                $recommendations[] = $cleanPhotoNumber . ': ' . $this->formatRecommendation($photo, 0);
+
+                $currentPosition++;
             }
             
             // Fill empty positions if less than 3 photos
@@ -202,30 +247,24 @@ private function getTemplate()
                 }
             }
             
-            // Separate findings and recommendations so they can be formatted independently in template
             $row['findings'] = implode("\n\n", $findings);
             $row['recommendations'] = implode("\n\n", $recommendations);
             
             $rowData[] = $row;
         }
 
-        // 🔹 Clone rows based on the anchor variable 'row'
         $template->cloneRow('row', count($rowData));
 
-        // 🔹 Fill cloned rows
         foreach ($rowData as $index => $row) {
             $rowNum = $index + 1;
 
-            // 1. Fill the Data
             $template->setValue("photo_label#{$rowNum}", $row['photo_label']);
             $template->setValue("findings#{$rowNum}", $row['findings']);
             $template->setValue("recommendations#{$rowNum}", $row['recommendations']);
             
-            // Fill data for each of the 3 photo positions
             for ($i = 1; $i <= 3; $i++) {
                 $template->setValue("photo{$i}_number#{$rowNum}", $row["photo{$i}_number"]);
                 
-                // Handle images
                 if ($row["photo{$i}_path"] && file_exists($row["photo{$i}_path"])) {
                     $template->setImageValue("photo{$i}_image#{$rowNum}", [
                         'path' => $row["photo{$i}_path"],
@@ -238,41 +277,19 @@ private function getTemplate()
                 }
             }
 
-            // 2. Clean up the Anchor Variable ('row')
             $template->setValue("row#{$rowNum}", "");
         }
     }
 
 
     /**
-     * Format finding and recommendation combined for display
-     */
-    private function formatFindingAndRecommendation($photo)
-    {
-        $finding = $this->formatFinding($photo, 0);
-        $recommendation = $this->formatRecommendation($photo, 0);
-        
-        // Combine with clear formatting
-        return "FINDING:\n" . $finding . "\n\nRECOMMENDATION:\n" . $recommendation;
-    }
-
-    /**
      * Format finding for display
      */
     private function formatFinding($photo, $index)
     {
-        if (!$photo->photoReport) {
-            return 'No finding documented';
-        }
-
-        if ($photo->photoReport->finding) {
-            return $photo->photoReport->finding->description;
-        }
-
-        if ($photo->photoReport->custom_finding) {
-            return $photo->photoReport->custom_finding;
-        }
-
+        if (!$photo->photoReport) return 'No finding documented';
+        if ($photo->photoReport->custom_finding) return $photo->photoReport->custom_finding;
+        if ($photo->photoReport->finding) return $photo->photoReport->finding->description;
         return 'No finding documented';
     }
 
@@ -281,18 +298,9 @@ private function getTemplate()
      */
     private function formatRecommendation($photo, $index)
     {
-        if (!$photo->photoReport) {
-            return 'No recommendation documented';
-        }
-
-        if ($photo->photoReport->recommendation) {
-            return $photo->photoReport->recommendation->description;
-        }
-
-        if ($photo->photoReport->custom_recommendation) {
-            return $photo->photoReport->custom_recommendation;
-        }
-
+        if (!$photo->photoReport) return 'No recommendation documented';
+        if ($photo->photoReport->custom_recommendation) return $photo->photoReport->custom_recommendation;
+        if ($photo->photoReport->recommendation) return $photo->photoReport->recommendation->description;
         return 'No recommendation documented';
     }
 
@@ -301,16 +309,25 @@ private function getTemplate()
      */
     public function preview(Inspection $inspection)
     {
+        // FIX: Sort eager load by position
         $inspection->load([
             'inspector',
             'manager',
             'equipment.plant',
+            'photos' => function($query) {
+                $query->orderBy('group_position', 'asc')->orderBy('id', 'asc');
+            },
             'photos.photoReport.finding',
             'photos.photoReport.recommendation'
         ]);
 
         // Get grouped photos
         $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
+
+        // FIX: Explicitly sort the collection logic to match DOCX
+        $groupedPhotos = $groupedPhotos->map(function ($photos) {
+            return $photos->sortBy('group_position')->values();
+        });
 
         return view('reports.preview', compact('inspection', 'groupedPhotos'));
     }
@@ -331,14 +348,10 @@ private function getTemplate()
         if (isset($validated['findings'])) {
             foreach ($validated['findings'] as $photoId => $findingText) {
                 $photo = Photo::findOrFail($photoId);
-                if ($photo->inspection_id !== $inspection->id) {
-                    continue; // Security check
-                }
+                if ($photo->inspection_id !== $inspection->id) continue;
                 
                 if ($photo->photoReport) {
-                    $photo->photoReport->update([
-                        'custom_finding' => $findingText
-                    ]);
+                    $photo->photoReport->update(['custom_finding' => $findingText]);
                 }
             }
         }
@@ -347,14 +360,10 @@ private function getTemplate()
         if (isset($validated['recommendations'])) {
             foreach ($validated['recommendations'] as $photoId => $recommendationText) {
                 $photo = Photo::findOrFail($photoId);
-                if ($photo->inspection_id !== $inspection->id) {
-                    continue; // Security check
-                }
+                if ($photo->inspection_id !== $inspection->id) continue;
                 
                 if ($photo->photoReport) {
-                    $photo->photoReport->update([
-                        'custom_recommendation' => $recommendationText
-                    ]);
+                    $photo->photoReport->update(['custom_recommendation' => $recommendationText]);
                 }
             }
         }

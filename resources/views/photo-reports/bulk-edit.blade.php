@@ -67,6 +67,31 @@
                     </div>
 
                     <div class="mb-4">
+                        <label class="block text-gray-700 font-bold mb-2">
+                            <i class="fas fa-tags mr-2 text-gray-500"></i>Finding Category
+                        </label>
+                        <div class="flex gap-6">
+                            <label class="inline-flex items-center cursor-pointer">
+                                <input type="radio" 
+                                    name="reports[{{ $index }}][category]" 
+                                    value="external" 
+                                    {{ old("reports.$index.category", $photo->photoReport->category ?? 'external') == 'external' ? 'checked' : '' }}
+                                    class="form-radio text-blue-600 h-4 w-4">
+                                <span class="ml-2 text-gray-700">External</span>
+                            </label>
+                            
+                            <label class="inline-flex items-center cursor-pointer">
+                                <input type="radio" 
+                                    name="reports[{{ $index }}][category]" 
+                                    value="internal" 
+                                    {{ old("reports.$index.category", $photo->photoReport->category ?? '') == 'internal' ? 'checked' : '' }}
+                                    class="form-radio text-blue-600 h-4 w-4">
+                                <span class="ml-2 text-gray-700">Internal</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
                         <label class="block text-gray-700 font-bold mb-2">Recommendation</label>
                         <select name="reports[{{ $index }}][recommendation_id]" 
                             class="w-full border rounded px-3 py-2 mb-2 recommendation-select select2-recommendation"

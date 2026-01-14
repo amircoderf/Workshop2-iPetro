@@ -49,6 +49,7 @@ class PhotoReportController extends Controller
             'custom_finding' => 'nullable|string',
             'recommendation_id' => 'nullable', 
             'custom_recommendation' => 'nullable|string',
+            'category' => 'nullable|in:external,internal',
         ]);
 
         // Custom "Complex" Validation Logic
@@ -132,6 +133,7 @@ class PhotoReportController extends Controller
                 'custom_finding'        => $customFinding,
                 'recommendation_id'     => $recommendationId,
                 'custom_recommendation' => $customRecommendation,
+                'category'              => $request->category ?? 'external',
             ]
         );
 
@@ -198,6 +200,7 @@ class PhotoReportController extends Controller
         $request->validate([
             'reports' => 'required|array',
             'reports.*.photo_id' => 'required|exists:photos,id',
+            'reports.*.category' => 'nullable|in:external,internal',
             
             // Validate every single report in the array
             'reports.*.finding_id' => [
@@ -246,6 +249,7 @@ class PhotoReportController extends Controller
             // 1. DETERMINE NEW VALUES
             // ---------------------------------------------------------
             $newCaption = $reportData['caption'] ?? null;
+            $newCategory = $reportData['category'] ?? 'external';
 
             // Logic: Finding Mutual Exclusion
             $rawFindingId = $reportData['finding_id'] ?? null;
@@ -288,7 +292,8 @@ class PhotoReportController extends Controller
                     $currentReport->finding_id != $newFindingId ||
                     (string)$currentReport->custom_finding !== (string)$newCustomFinding ||
                     $currentReport->recommendation_id != $newRecId ||
-                    (string)$currentReport->custom_recommendation !== (string)$newCustomRec
+                    (string)$currentReport->custom_recommendation !== (string)$newCustomRec ||
+                    ($currentReport->category ?? 'external') !== $newCategory
                 ) {
                     $isChanged = true;
                 }
@@ -306,6 +311,7 @@ class PhotoReportController extends Controller
                     'custom_finding'        => $newCustomFinding,
                     'recommendation_id'     => $newRecId,
                     'custom_recommendation' => $newCustomRec,
+                    'category'              => $newCategory,
                 ]
             );
 

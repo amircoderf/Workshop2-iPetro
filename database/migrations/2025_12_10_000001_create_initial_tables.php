@@ -194,6 +194,7 @@ return new class extends Migration
             $table->text('custom_finding')->nullable();
             $table->foreignId('recommendation_id')->nullable()->constrained()->onDelete('set null');
             $table->text('custom_recommendation')->nullable();
+            $table->enum('category', ['external', 'internal', 'other'])->nullable()->default('external');
             $table->timestamps();
         });
 

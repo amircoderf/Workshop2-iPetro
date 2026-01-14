@@ -8,7 +8,7 @@ class PhotoReport extends Model
 {
     protected $fillable = [
         'photo_id', 'finding_id', 'custom_finding',
-        'recommendation_id', 'custom_recommendation'
+        'recommendation_id', 'custom_recommendation', 'category'
     ];
 
     public function photo()

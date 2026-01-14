@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Finding;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class FindingController extends Controller
 {
@@ -11,12 +12,15 @@ class FindingController extends Controller
     {
         $query = Finding::query();
         
-        // Search by description
+        // ROLE: Inspector only sees Active. Manager/Admin see everything.
+        if (Auth::user()->role === 'inspector') {
+            $query->where('is_active', true);
+        }
+
         if ($request->filled('search')) {
             $query->where('description', 'like', '%' . $request->search . '%');
         }
         
-        // Filter by category
         if ($request->filled('category')) {
             $query->where('category', $request->category);
         }
@@ -25,71 +29,64 @@ class FindingController extends Controller
         return view('findings.index', compact('findings'));
     }
 
-    public function create()
-    {
-        return view('findings.create');
-    }
-
-    public function store(Request $request)
-    {
-        // We added 'is_active' => 'boolean' to the list below
-        $validated = $request->validate([
-            'description' => 'required|string',
-            'category' => 'required|in:internal,external',
-            'is_active' => 'boolean', 
-        ]);
-
-        // Default to true (Active) if not specified
-        if (!isset($validated['is_active'])) {
-            $validated['is_active'] = true;
-        }
-
-        Finding::create($validated);
-
-        return redirect()->route('findings.index')
-            ->with('success', 'Finding created successfully');
-    }
-
-    public function show(Finding $finding)
-    {
-        return view('findings.show', compact('finding'));
-    }
-
-    public function edit(Finding $finding)
-    {
-        return view('findings.edit', compact('finding'));
-    }
-
     public function update(Request $request, Finding $finding)
     {
-        // 1. Remove the dd() so the code can finish running.
+        // ROLE: Only Managers and Admins can toggle.
+        if (Auth::user()->role === 'inspector') { abort(403); }
 
-        // 2. Update Validation to allow any category string (since you use 'General')
-        $validated = $request->validate([
-            'description' => 'required|string',
-            'category' => 'required|string', // Changed from strict list to just 'string'
-            'is_active' => 'boolean',
-        ]);
+        // Use direct save to ensure it actually hits the DB without validation traps
+        $finding->is_active = $request->boolean('is_active');
+        $finding->save();
 
-        // 3. Force update
-        $finding->update($validated);
-
-        return redirect()->route('findings.index')
-            ->with('success', 'Finding updated successfully');
+        return redirect()->route('findings.index')->with('success', 'Status updated.');
     }
 
     public function destroy(Finding $finding)
     {
-        // Check if finding is used in any photo reports
+        // ROLE: ONLY Admin can delete.
+        if (Auth::user()->role !== 'admin') {
+            return redirect()->route('findings.index')->with('error', 'Only Admins can delete.');
+        }
+
         if ($finding->photoReports()->count() > 0) {
-            return redirect()->route('findings.index')
-                ->with('error', 'Cannot delete finding that is currently used in ' . $finding->photoReports()->count() . ' photo report(s)');
+            return redirect()->route('findings.index')->with('error', 'Finding is currently in use.');
         }
         
         $finding->delete();
+        return redirect()->route('findings.index')->with('success', 'Deleted permanently.');
+    }
 
-        return redirect()->route('findings.index')
-            ->with('success', 'Finding deleted successfully');
+    public function importCsv(Request $request)
+    {
+        // ONLY Manager/Admin can import
+        if (Auth::user()->role === 'inspector') { abort(403); }
+
+        $request->validate([
+            'csv_file' => 'required|file|mimes:csv,txt|max:2048',
+        ]);
+
+        try {
+            $file = $request->file('csv_file');
+            $handle = fopen($file->getRealPath(), 'r');
+            fgetcsv($handle); // Skip header row
+            
+            $imported = 0;
+            while (($data = fgetcsv($handle)) !== false) {
+                if (count($data) < 2) continue;
+                
+                Finding::create([
+                    'description' => trim($data[0]),
+                    'category' => trim(strtolower($data[1])),
+                    'is_active' => true,
+                ]);
+                $imported++;
+            }
+            fclose($handle);
+            
+            return redirect()->route('findings.index')->with('success', "{$imported} finding(s) imported.");
+        } catch (\Exception $e) {
+            return redirect()->route('findings.index')->with('error', 'Import failed: ' . $e->getMessage());
+        }
     }
 
     public function downloadCsvTemplate()
@@ -102,83 +99,26 @@ class FindingController extends Controller
 
         $callback = function() {
             $file = fopen('php://output', 'w');
-            
-            // Header row
             fputcsv($file, ['Description', 'Category']);
-            
-            // Sample data rows
-            fputcsv($file, ['Corrosion detected on vessel wall', 'internal']);
-            fputcsv($file, ['External coating degradation observed', 'external']);
-            fputcsv($file, ['Pipe wall thinning due to erosion', 'internal']);
-            
+            fputcsv($file, ['Sample Finding 1', 'internal']);
+            fputcsv($file, ['Sample Finding 2', 'external']);
             fclose($file);
         };
 
         return response()->stream($callback, 200, $headers);
     }
 
-    public function importCsv(Request $request)
+    public function store(Request $request)
     {
-        $request->validate([
-            'csv_file' => 'required|file|mimes:csv,txt|max:2048',
+        $data = $request->validate([
+            'description' => 'required|string',
+            'category' => 'required|string',
         ]);
-
-        try {
-            $file = $request->file('csv_file');
-            $handle = fopen($file->getRealPath(), 'r');
-            
-            // Skip header row
-            $header = fgetcsv($handle);
-            
-            $imported = 0;
-            $errors = [];
-            $row = 1;
-            
-            while (($data = fgetcsv($handle)) !== false) {
-                $row++;
-                
-                if (count($data) < 2) {
-                    $errors[] = "Row {$row}: Invalid data format";
-                    continue;
-                }
-                
-                $description = trim($data[0]);
-                $category = trim(strtolower($data[1]));
-                
-                // Validate data
-                if (empty($description)) {
-                    $errors[] = "Row {$row}: Description is required";
-                    continue;
-                }
-                
-                if (!in_array($category, ['internal', 'external'])) {
-                    $errors[] = "Row {$row}: Category must be 'internal' or 'external'";
-                    continue;
-                }
-                
-                // Create finding
-                Finding::create([
-                    'description' => $description,
-                    'category' => $category,
-                ]);
-                
-                $imported++;
-            }
-            
-            fclose($handle);
-            
-            if ($imported > 0) {
-                $message = "{$imported} finding(s) imported successfully";
-                if (count($errors) > 0) {
-                    $message .= ". " . count($errors) . " row(s) had errors.";
-                }
-                return redirect()->route('findings.index')->with('success', $message);
-            } else {
-                return redirect()->route('findings.index')->with('error', 'No findings imported. ' . implode(' ', $errors));
-            }
-            
-        } catch (\Exception $e) {
-            return redirect()->route('findings.index')->with('error', 'Import failed: ' . $e->getMessage());
-        }
+        $data['is_active'] = true;
+        Finding::create($data);
+        return redirect()->route('findings.index')->with('success', 'Finding added.');
     }
+
+    public function create() { return view('findings.create'); }
+    public function edit(Finding $finding) { return view('findings.edit', compact('finding')); }
 }

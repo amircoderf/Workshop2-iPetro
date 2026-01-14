@@ -5,8 +5,8 @@
 @section('content')
 
 <div class="mb-6">
-    <a href="javascript:history.back()" class="text-blue-600 hover:text-blue-800">
-        <i class="fas fa-arrow-left mr-2"></i>Back
+    <a href="{{ route('inspections.index') }}" class="text-blue-600 hover:text-blue-800">
+        <i class="fas fa-arrow-left mr-2"></i>Back to inspections
     </a>
 </div>
 
@@ -136,7 +136,7 @@
         
         @if(!$allGroupsValid)
         <div class="bg-red-100 text-red-800 px-4 py-2 rounded text-sm font-bold animate-pulse">
-            <i class="fas fa-exclamation-triangle mr-2"></i>Action Required: Submit incomplete photo grou
+            <i class="fas fa-exclamation-triangle mr-2"></i>Action Required: Submit incomplete photo group
         </div>
         @endif
     </div>

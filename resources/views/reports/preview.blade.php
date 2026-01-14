@@ -95,79 +95,125 @@
             </h2>
             
             @php
-                $externalFindings = [];
-                $internalFindings = [];
-                $recommendations = [];
-                
+                // Initialize arrays
+                $externalItems = [];
+                $internalItems = [];
+                $seenKeys = [];
+
                 foreach($groupedPhotos as $photos) {
                     foreach($photos as $photo) {
                         if($photo->photoReport) {
-                            $findingText = $photo->photoReport->custom_finding ?? ($photo->photoReport->finding->description ?? null);
-                            $category = $photo->photoReport->finding->category ?? null;
+                            $fText = $photo->photoReport->custom_finding ?? ($photo->photoReport->finding->description ?? null);
+                            $rText = $photo->photoReport->custom_recommendation ?? ($photo->photoReport->recommendation->description ?? null);
                             
-                            if($findingText) {
-                                if($category === 'external') {
-                                    $externalFindings[] = $findingText;
-                                } elseif($category === 'internal') {
-                                    $internalFindings[] = $findingText;
+                            // --- FIX IS HERE ---
+                            // 1. Check if the specific report has a category (e.g. for custom findings)
+                            // 2. If not, check the standard finding's category
+                            // 3. Default to 'external'
+                            $rawCategory = $photo->photoReport->category 
+                                           ?? $photo->photoReport->finding->category 
+                                           ?? 'external';
+                            
+                            $category = strtolower($rawCategory);
+                            // -------------------
+
+                            if($fText) {
+                                // Create unique signature
+                                $key = md5($fText . $rText . $category);
+                                
+                                if(!in_array($key, $seenKeys)) {
+                                    $item = [
+                                        'finding' => $fText,
+                                        'recommendation' => $rText
+                                    ];
+
+                                    if($category === 'internal') {
+                                        $internalItems[] = $item;
+                                    } else {
+                                        $externalItems[] = $item;
+                                    }
+                                    $seenKeys[] = $key;
                                 }
-                            }
-                            
-                            $recommendationText = $photo->photoReport->custom_recommendation ?? ($photo->photoReport->recommendation->description ?? null);
-                            if($recommendationText) {
-                                $recommendations[] = $recommendationText;
                             }
                         }
                     }
                 }
-                $recommendations = array_unique($recommendations);
             @endphp
             
-            <!-- Findings -->
             <div class="mb-6">
                 <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
                     <i class="fas fa-exclamation-triangle text-yellow-600 mr-2"></i>Findings
                 </h3>
                 
-                @if(count($externalFindings) > 0)
+                {{-- 1. EXTERNAL FINDINGS --}}
+                @if(count($externalItems) > 0)
                 <div class="mb-4 bg-yellow-50 p-3 rounded">
                     <p class="font-bold text-gray-800 mb-2">1. External Findings:</p>
                     <ol class="list-none ml-4 space-y-1">
-                        @foreach($externalFindings as $index => $finding)
-                        <li class="text-gray-700">1.{{ $index + 1 }} {{ $finding }}</li>
+                        @foreach($externalItems as $index => $item)
+                        <li class="text-gray-700">
+                            <span class="font-semibold">1.{{ $index + 1 }}</span> {{ $item['finding'] }}
+                        </li>
                         @endforeach
                     </ol>
                 </div>
                 @endif
                 
-                @if(count($internalFindings) > 0)
+                {{-- 2. INTERNAL FINDINGS --}}
+                @if(count($internalItems) > 0)
                 <div class="mb-4 bg-orange-50 p-3 rounded">
                     <p class="font-bold text-gray-800 mb-2">2. Internal Findings:</p>
                     <ol class="list-none ml-4 space-y-1">
-                        @foreach($internalFindings as $index => $finding)
-                        <li class="text-gray-700">2.{{ $index + 1 }} {{ $finding }}</li>
+                        @foreach($internalItems as $index => $item)
+                        <li class="text-gray-700">
+                            <span class="font-semibold">2.{{ $index + 1 }}</span> {{ $item['finding'] }}
+                        </li>
                         @endforeach
                     </ol>
                 </div>
                 @endif
                 
-                @if(count($externalFindings) === 0 && count($internalFindings) === 0)
+                @if(count($externalItems) === 0 && count($internalItems) === 0)
                 <p class="text-gray-500 italic ml-4">No findings documented</p>
                 @endif
             </div>
             
-            <!-- Recommendations -->
             <div>
                 <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
                     <i class="fas fa-lightbulb text-blue-600 mr-2"></i>Recommendations
                 </h3>
                 
-                @if(count($recommendations) > 0)
-                <ol class="list-decimal ml-8 space-y-1">
-                    @foreach($recommendations as $index => $recommendation)
-                    <li class="text-gray-700">{{ $recommendation }}</li>
+                @if(count($externalItems) > 0 || count($internalItems) > 0)
+                <div class="ml-4 space-y-1">
+                    {{-- External Recommendations (1.x) --}}
+                    @foreach($externalItems as $index => $item)
+                        @php
+                            // Clean the text to check if it is 'nil'
+                            $recText = $item['recommendation'];
+                            $isNil = empty($recText) || in_array(strtolower(trim($recText, " .")), ['nil', 'n/a', 'null']);
+                        @endphp
+
+                        @if(!$isNil)
+                        <div class="text-gray-700">
+                            <span class="font-semibold text-blue-800">1.{{ $index + 1 }}</span> {{ $recText }}
+                        </div>
+                        @endif
                     @endforeach
-                </ol>
+
+                    {{-- Internal Recommendations (2.x) --}}
+                    @foreach($internalItems as $index => $item)
+                        @php
+                            $recText = $item['recommendation'];
+                            $isNil = empty($recText) || in_array(strtolower(trim($recText, " .")), ['nil', 'n/a', 'null']);
+                        @endphp
+
+                        @if(!$isNil)
+                        <div class="text-gray-700">
+                            <span class="font-semibold text-blue-800">2.{{ $index + 1 }}</span> {{ $recText }}
+                        </div>
+                        @endif
+                    @endforeach
+                </div>
                 @else
                 <p class="text-gray-500 italic ml-4">No recommendations documented</p>
                 @endif
@@ -196,9 +242,14 @@
                     @foreach($photos as $photo)
                     <div class="text-center">
                         <img src="{{ asset('storage/' . $photo->path) }}" 
-                             alt="Photo {{ $photo->photo_number }}" 
+                             alt="Photo {{ $groupNumber }}.{{ $loop->iteration }}" 
                              class="w-full h-48 object-cover rounded-lg shadow-sm mb-2">
-                        <p class="text-sm font-semibold text-gray-700">Photo {{ $photo->photo_number }}</p>
+                        
+                        {{-- FIX: Use loop iteration to force sequential numbering (3.1, 3.2, 3.3) --}}
+                        <p class="text-sm font-semibold text-gray-700">
+                            Photo {{ $groupNumber }}.{{ $loop->iteration }}
+                        </p>
+                        
                         <p class="text-xs text-gray-500">{{ $photo->description }}</p>
                     </div>
                     @endforeach
@@ -214,7 +265,6 @@
                     @endif
                 </div>
 
-                <!-- Findings Section -->
                 <div class="mb-6">
                     <label class="block text-sm font-bold text-gray-900 mb-2">
                         <i class="fas fa-exclamation-triangle text-yellow-600 mr-2"></i>FINDINGS
@@ -224,7 +274,10 @@
                         @if($photo->photoReport && ($photo->photoReport->finding_id || $photo->photoReport->custom_finding))
                         <div class="border-l-4 border-yellow-600 pl-4 py-2 bg-yellow-50 rounded">
                             <div class="flex items-start gap-2">
-                                <span class="font-semibold text-gray-700">{{ $photo->photo_number }}:</span>
+                                {{-- FIX: Use loop iteration here too --}}
+                                <span class="font-semibold text-gray-700">
+                                    {{ $groupNumber }}.{{ $loop->iteration }}:
+                                </span>
                                 <textarea 
                                     name="findings[{{ $photo->id }}]" 
                                     rows="2"
@@ -234,14 +287,9 @@
                         </div>
                         @endif
                         @endforeach
-                        
-                        @if($photos->filter(fn($p) => $p->photoReport && ($p->photoReport->finding_id || $p->photoReport->custom_finding))->isEmpty())
-                        <p class="text-gray-500 italic">No findings documented for this group</p>
-                        @endif
                     </div>
                 </div>
 
-                <!-- Recommendations Section -->
                 <div>
                     <label class="block text-sm font-bold text-gray-900 mb-2">
                         <i class="fas fa-lightbulb text-blue-600 mr-2"></i>RECOMMENDATIONS
@@ -251,7 +299,10 @@
                         @if($photo->photoReport && ($photo->photoReport->recommendation_id || $photo->photoReport->custom_recommendation))
                         <div class="border-l-4 border-blue-600 pl-4 py-2 bg-blue-50 rounded">
                             <div class="flex items-start gap-2">
-                                <span class="font-semibold text-gray-700">{{ $photo->photo_number }}:</span>
+                                {{-- FIX: Use loop iteration here as well --}}
+                                <span class="font-semibold text-gray-700">
+                                    {{ $groupNumber }}.{{ $loop->iteration }}:
+                                </span>
                                 <textarea 
                                     name="recommendations[{{ $photo->id }}]" 
                                     rows="2"
@@ -261,10 +312,6 @@
                         </div>
                         @endif
                         @endforeach
-                        
-                        @if($photos->filter(fn($p) => $p->photoReport && ($p->photoReport->recommendation_id || $p->photoReport->custom_recommendation))->isEmpty())
-                        <p class="text-gray-500 italic">No recommendations documented for this group</p>
-                        @endif
                     </div>
                 </div>
             </div>

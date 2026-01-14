@@ -1,21 +1,27 @@
 <?php
-// app/Http/Controllers/InspectionController.php
+
 namespace App\Http\Controllers;
 
 use App\Models\Inspection;
 use App\Models\Equipment;
 use App\Models\Photo;
 use App\Models\User;
+use App\Models\Plant;
 use App\Models\RejectionReason;
 use App\Models\Activity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Mail; // From Code 1
+use Illuminate\Support\Str; // From Code 1
 use PhpOffice\PhpWord\TemplateProcessor;
-use ZipArchive;
+use ZipArchive; // From Code 2
 
 class InspectionController extends Controller
 {
+    /**
+     * Dashboard with advanced filtering (Logic from Code 2 for better array handling).
+     */
     public function index(Request $request)
     {
         $user = Auth::user();
@@ -42,7 +48,7 @@ class InspectionController extends Controller
             });
         }
 
-        // Filter by Equipment Types (Multi-select)
+        // Filter by Equipment Types (Multi-select support from Code 2)
         if ($request->filled('equipment_types')) {
             $types = is_array($request->equipment_types) ? $request->equipment_types : [$request->equipment_types];
             $query->whereHas('equipment', function($q) use ($types) {
@@ -50,7 +56,7 @@ class InspectionController extends Controller
             });
         }
 
-        // Filter by Plants (Multi-select)
+        // Filter by Plants (Multi-select support from Code 2)
         if ($request->filled('plants')) {
             $plants = is_array($request->plants) ? $request->plants : [$request->plants];
             $query->whereHas('equipment', function($q) use ($plants) {
@@ -58,7 +64,7 @@ class InspectionController extends Controller
             });
         }
 
-        // Filter by Inspectors (Multi-select)
+        // Filter by Inspectors (Multi-select support from Code 2)
         if ($request->filled('inspectors')) {
             $inspectorIds = is_array($request->inspectors) ? $request->inspectors : [$request->inspectors];
             $query->whereIn('inspector_id', $inspectorIds);
@@ -72,7 +78,7 @@ class InspectionController extends Controller
             $query->whereDate('report_date', '<=', $request->date_to);
         }
 
-        // Filter by Status (Existing logic)
+        // Filter by Status
         if ($request->has('status') && in_array($request->status, ['draft', 'pending', 'approved', 'rejected'])) {
             $query->where('status', $request->status);
         }
@@ -81,75 +87,36 @@ class InspectionController extends Controller
 
         // Get filter options
         $inspectors = User::where('role', 'inspector')->get();
-        $plants = \App\Models\Plant::all();
+        $plants = Plant::all();
         $equipmentTypes = Equipment::distinct()->pluck('equipment_type')->filter()->values();
         
         return view('inspections.index', compact('inspections', 'inspectors', 'plants', 'equipmentTypes'));
     }
 
-    public function bulkDownload(Request $request)
-    {
-        $request->validate(['selected_inspections' => 'required|array']);
-
-        $zipFileName = 'Approved_Reports_Batch_' . date('Ymd_His') . '.zip';
-        $zip = new ZipArchive;
-        $zipPath = storage_path('app/public/' . $zipFileName);
-
-        if ($zip->open($zipPath, ZipArchive::CREATE) === TRUE) {
-            
-            // 1. Fetch Approved Inspections with all relationships needed for the report
-            $inspections = Inspection::whereIn('id', $request->selected_inspections)
-                            ->where('status', 'approved')
-                            ->with([
-                                'inspector',
-                                'manager',
-                                'equipment.plant',
-                                // Eager load photos and their findings/recommendations
-                                'photos' => function($query) { $query->orderBy('order'); },
-                                'photos.photoReport.finding',
-                                'photos.photoReport.recommendation'
-                            ])
-                            ->get();
-
-            if($inspections->isEmpty()) {
-                 return back()->with('error', 'No approved inspections selected.');
-            }
-
-            // 2. Loop through and generate DOCX for each
-            foreach ($inspections as $inspection) {
-                try {
-                    // Generate the Word file path using our new helper
-                    $docxPath = $this->generateWordReport($inspection);
-                    
-                    if (file_exists($docxPath)) {
-                        // Clean filename for ZIP (e.g., PLANT1_VI_R-001.docx)
-                        $cleanReportNo = preg_replace('/[^A-Za-z0-9_\-]/', '_', $inspection->report_no);
-                        $fileNameInZip = $cleanReportNo . '.docx';
-                        
-                        // Add to ZIP
-                        $zip->addFile($docxPath, $fileNameInZip);
-                    }
-                } catch (\Exception $e) {
-                    \Log::error("Failed to generate report for {$inspection->report_no}: " . $e->getMessage());
-                    continue; // Skip this one if it fails, try the next
-                }
-            }
-            
-            $zip->close();
-        }
-
-        // Return the ZIP file
-        return response()->download($zipPath)->deleteFileAfterSend(true);
-    }
-
+    /**
+     * Create Page (Logic from Code 1 for Plant Dropdown flow).
+     */
     public function create()
     {
-        $equipment = Equipment::with('plant')->get();
+        // Pass all plants to the view (Plant -> Equipment flow)
+        $plants = Plant::all(); 
         $inspectors = User::where('role', 'inspector')->get();
-        
-        return view('inspections.create', compact('equipment', 'inspectors'));
+
+        return view('inspections.create', compact('plants', 'inspectors'));
     }
 
+    /**
+     * AJAX Method for Dependent Dropdown (From Code 1).
+     */
+    public function getEquipmentByPlant(Plant $plant)
+    {
+        // Return equipment id and tag_no/name as JSON
+        return response()->json($plant->equipment);
+    }
+
+    /**
+     * Store Method (Logic from Code 2 - Includes Notification).
+     */
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -162,17 +129,10 @@ class InspectionController extends Controller
         // Get equipment with plant
         $equipment = Equipment::with('plant')->findOrFail($validated['equipment_id']);
         
-        // Generate report number: PlantName/VI/Tag-No/TA-Year
-        // Format: PLANT1/VI/R-001/TA2025
-        $year = date('Y');
-        
-        // Get plant name and sanitize (remove spaces, convert to uppercase)
-        $plantName = strtoupper(str_replace(' ', '', $equipment->plant->name));
-        
-        // Get equipment tag number
-        $tagNo = $equipment->tag_no;
-        
         // Generate report number
+        $year = date('Y');
+        $plantName = strtoupper(str_replace(' ', '', $equipment->plant->name));
+        $tagNo = $equipment->tag_no;
         $reportNo = sprintf('%s/VI/%s/TA%d', $plantName, $tagNo, $year);
 
         $inspection = Inspection::create([
@@ -185,7 +145,7 @@ class InspectionController extends Controller
             'status' => 'draft',
         ]);
 
-        $activity = Activity::create([
+        Activity::create([
             'action' => 'Created Inspection',
             'details' => 'Inspection ' . $reportNo . ' created for equipment ' . $equipment->tag_no,
             'user_id' => Auth::id(),
@@ -211,9 +171,11 @@ class InspectionController extends Controller
         return view('inspections.show', compact('inspection', 'rejectionReasons'));
     }
 
+    /**
+     * Update/Workflow Logic (From Code 2 - Handles Approval/Rejection).
+     */
     public function update(Request $request, Inspection $inspection)
     {
-        // 1. Updated Validation to handle Array inputs and Custom Text
         $validated = $request->validate([
             'status' => 'nullable|in:draft,pending,approved,rejected',
             'rejection_reason_ids' => 'nullable|array',
@@ -226,18 +188,16 @@ class InspectionController extends Controller
             $user = Auth::user();
             $newStatus = $validated['status'];
 
-            // --- INSPECTOR WORKFLOW (Unchanged) ---
+            // --- INSPECTOR WORKFLOW ---
             if ($user->isInspector()) {
                 if (($inspection->status === 'draft' || $inspection->status === 'rejected') && $newStatus === 'pending') {
                     $inspection->update([
                         'status' => $newStatus,
-                        'rejection_reason' => null, // clear reason on resubmit
+                        'rejection_reason' => null,
                     ]);
                     
-                    // Clear the checkbox associations in the bridge table
                     $inspection->rejectionReasons()->detach();
 
-                    // Log activity
                     Activity::create([
                         'action' => 'Submitted for Review',
                         'details' => "Inspection <strong>{$inspection->report_no}</strong> submitted for manager review",
@@ -245,7 +205,6 @@ class InspectionController extends Controller
                         'subject_id' => $inspection->id,
                     ]);
                     
-                    // Create notification for manager
                     Activity::create([
                         'action' => 'New Submitted Report',
                         'details' => "Inspector {$user->name} submitted inspection <strong>{$inspection->report_no}</strong> for your review",
@@ -259,55 +218,41 @@ class InspectionController extends Controller
                 }
             } 
             
-            // --- MANAGER WORKFLOW (Modified) ---
+            // --- MANAGER WORKFLOW ---
             elseif ($user->isManager()) {
-                 if (
-                      in_array($inspection->status, ['pending', 'rejected']) &&
-                      in_array($newStatus, ['approved', 'rejected'])
-                    ) {
+                 if (in_array($inspection->status, ['pending', 'rejected']) && in_array($newStatus, ['approved', 'rejected'])) {
 
-                    // [MODIFIED] If rejecting
+                    // If rejecting
                     if ($newStatus === 'rejected') {
                         
-                        // A. Get Inputs
                         $selectedReasonIds = $request->input('rejection_reason_ids', []);
                         $customReasonText = $request->input('custom_rejection_reason');
                         $saveCustom = $request->boolean('save_custom_reason');
 
-                        // B. Validation Check (Must have at least one reason)
                         if (empty($selectedReasonIds) && empty($customReasonText)) {
                             return back()->with('error', 'Please select a reason or type a custom one.');
                         }
 
-                        // C. Handle "Save Custom Reason" Logic
                         if (!empty($customReasonText) && $saveCustom) {
-                            // Create or find existing reason
                             $newReason = RejectionReason::firstOrCreate(['reason' => $customReasonText]);
-                            // Add the new ID to our list of IDs to sync
                             $selectedReasonIds[] = $newReason->id;
                         }
 
-                        // D. Sync to Bridge Table (Saves the relationships)
                         $inspection->rejectionReasons()->sync($selectedReasonIds);
 
-                        // E. Generate Readable String for Legacy Column & Logs
-                        // Get names of checked reasons
                         $reasonTexts = RejectionReason::whereIn('id', $selectedReasonIds)->pluck('reason')->toArray();
 
-                        // If custom text exists but wasn't saved to DB (one-time note), add it manually
                         if (!empty($customReasonText) && !$saveCustom) {
                             $reasonTexts[] = $customReasonText;
                         }
 
                         $finalReasonString = implode('; ', $reasonTexts);
 
-                        // F. Update Inspection
                         $inspection->update([
                             'status' => 'rejected',
                             'rejection_reason' => $finalReasonString,
                         ]);
                         
-                        // Log activity for rejection
                         Activity::create([
                             'action' => 'Rejected Report',
                             'details' => "Inspection <strong>{$inspection->report_no}</strong> was rejected by you",
@@ -315,7 +260,6 @@ class InspectionController extends Controller
                             'subject_id' => $inspection->id,
                         ]);
                         
-                        // Log activity for inspector notification
                         Activity::create([
                             'action' => 'Report Rejected',
                             'details' => "Your inspection <strong>{$inspection->report_no}</strong> was rejected. Reason: {$finalReasonString}",
@@ -333,10 +277,8 @@ class InspectionController extends Controller
                             'rejection_reason' => null,
                         ]);
 
-                        // Clean up bridge table
                         $inspection->rejectionReasons()->detach();
 
-                        // Log activity for approval
                         Activity::create([
                             'action' => 'Approved Report',
                             'details' => "Inspection <strong>{$inspection->report_no}</strong> was approved by you",
@@ -344,7 +286,6 @@ class InspectionController extends Controller
                             'subject_id' => $inspection->id,
                         ]);
                         
-                        // Log activity for inspector notification
                         Activity::create([
                             'action' => 'Report Approved',
                             'details' => "Your inspection <strong>{$inspection->report_no}</strong> was approved",
@@ -358,13 +299,12 @@ class InspectionController extends Controller
                     return back()->with('success', $message);
                 }
 
-                // Optional: Revert Logic
+                // Revert Logic
                 elseif (in_array($inspection->status, ['rejected', 'approved']) && $newStatus === 'pending') {
                     $inspection->update([
                         'status' => $newStatus,
                         'rejection_reason' => null,
                     ]);
-                    // Clear bridge table
                     $inspection->rejectionReasons()->detach();
                     
                     return back()->with('success', 'Inspection resubmitted for review.');
@@ -378,6 +318,9 @@ class InspectionController extends Controller
         return back();
     }
 
+    /**
+     * Delete Method (From Code 2).
+     */
     public function destroy(Inspection $inspection)
     {
         // Delete all associated photo files before deleting the inspection
@@ -392,38 +335,122 @@ class InspectionController extends Controller
             ->with('success', 'Inspection deleted successfully.');
     }
 
+    /**
+     * Send Email Method (From Code 1).
+     */
+    public function sendEmailToInspector(Inspection $inspection)
+    {
+        $inspector = $inspection->inspector;
+
+        if (!$inspector || !$inspector->email) {
+            return back()->with('error', 'Error: Inspector email address is missing in the database.');
+        }
+
+        try {
+            $docxPath = $this->generateWordReport($inspection);
+            $fileName = "Inspection_Report_" . Str::slug($inspection->report_no) . ".docx";
+
+            Mail::send('emails.inspection_notification', ['inspection' => $inspection], function($message) use ($inspector, $docxPath, $fileName) {
+                $message->to($inspector->email)
+                        ->subject("Inspection Report for Review: " . $fileName)
+                        ->attach($docxPath, [
+                            'as' => $fileName,
+                            'mime' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        ]);
+            });
+
+            if (file_exists($docxPath)) {
+                unlink($docxPath);
+            }
+
+            return back()->with('success', 'The inspection report has been successfully sent to ' . $inspector->email);
+
+        } catch (\Exception $e) {
+            \Log::error("Mail Dispatch Error: " . $e->getMessage());
+            return back()->with('error', 'Mail Server Error: Unable to connect to the SMTP server. Please check your network configuration.');
+        }
+    }
+
+    /**
+     * Single Download Method (From Code 1).
+     */
+    public function download(Inspection $inspection)
+    {
+        try {
+            $docxPath = $this->generateWordReport($inspection);
+            $fileName = "Report_" . Str::slug($inspection->report_no) . ".docx";
+            return response()->download($docxPath, $fileName)->deleteFileAfterSend(true);
+        } catch (\Exception $e) {
+            return back()->with('error', 'Download failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Bulk Download ZIP Method (From Code 2).
+     */
+    public function bulkDownload(Request $request)
+    {
+        $request->validate(['selected_inspections' => 'required|array']);
+
+        $zipFileName = 'Approved_Reports_Batch_' . date('Ymd_His') . '.zip';
+        $zip = new ZipArchive;
+        $zipPath = storage_path('app/public/' . $zipFileName);
+
+        if ($zip->open($zipPath, ZipArchive::CREATE) === TRUE) {
+            
+            $inspections = Inspection::whereIn('id', $request->selected_inspections)
+                            ->where('status', 'approved')
+                            ->with([
+                                'inspector', 'manager', 'equipment.plant',
+                                'photos' => function($query) { $query->orderBy('order'); },
+                                'photos.photoReport.finding',
+                                'photos.photoReport.recommendation'
+                            ])
+                            ->get();
+
+            if($inspections->isEmpty()) {
+                 return back()->with('error', 'No approved inspections selected.');
+            }
+
+            foreach ($inspections as $inspection) {
+                try {
+                    $docxPath = $this->generateWordReport($inspection);
+                    
+                    if (file_exists($docxPath)) {
+                        $cleanReportNo = preg_replace('/[^A-Za-z0-9_\-]/', '_', $inspection->report_no);
+                        $fileNameInZip = $cleanReportNo . '.docx';
+                        $zip->addFile($docxPath, $fileNameInZip);
+                    }
+                } catch (\Exception $e) {
+                    \Log::error("Failed to generate report for {$inspection->report_no}: " . $e->getMessage());
+                    continue; 
+                }
+            }
+            
+            $zip->close();
+        }
+
+        return response()->download($zipPath)->deleteFileAfterSend(true);
+    }
+
     // =========================================================================
     // HELPER METHODS FOR REPORT GENERATION
     // =========================================================================
 
     private function generateWordReport(Inspection $inspection)
     {
-        // 1. Get Template
         $templatePath = resource_path('templates/inspection_template_corrected.docx');
-        if (!file_exists($templatePath)) {
-            throw new \Exception('Template file not found.');
-        }
+        if (!file_exists($templatePath)) throw new \Exception('Template file missing.');
 
-        // 2. Create Temp Copy
         $tempDir = storage_path('app/temp');
         if (!is_dir($tempDir)) mkdir($tempDir, 0755, true);
         
-        $tempPath = $tempDir . '/temp_report_' . uniqid() . '.docx';
+        $tempPath = $tempDir . '/report_' . uniqid() . '.docx';
         copy($templatePath, $tempPath);
         
         $template = new TemplateProcessor($tempPath);
 
-        // 3. Fill Data
-        $this->fillTemplate($template, $inspection);
-
-        // 4. Save and return path
-        $template->saveAs($tempPath);
-        return $tempPath;
-    }
-
-    private function fillTemplate(TemplateProcessor $template, Inspection $inspection)
-    {
-        // A. Basic Info
+        // Fill basic data
         $template->setValues([
             'report_no' => $inspection->report_no,
             'report_date' => $inspection->report_date->format('d M Y'),
@@ -434,129 +461,94 @@ class InspectionController extends Controller
             'inspector_name' => $inspection->inspector->name,
         ]);
 
-        // B. Summaries (Front Page)
         $this->fillSummaries($template, $inspection);
-
-        // C. Photos and Findings
         $this->fillPhotos($template, $inspection);
+
+        $template->saveAs($tempPath);
+        return $tempPath;
     }
 
     private function fillSummaries(TemplateProcessor $template, Inspection $inspection)
     {
-        $externalFindings = [];
-        $internalFindings = [];
-        $recommendations = [];
+        $ext = []; $int = []; $recs = [];
         
-        $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
-        
-        foreach ($groupedPhotos as $photos) {
-            foreach ($photos as $photo) {
-                if ($photo->photoReport) {
-                    $findingText = $this->formatFinding($photo);
-                    $category = $photo->photoReport->finding ? $photo->photoReport->finding->category : null;
-                    
-                    if ($findingText !== 'No finding documented') {
-                        if ($category === 'external') $externalFindings[] = $findingText;
-                        elseif ($category === 'internal') $internalFindings[] = $findingText;
-                    }
-                    
-                    $recommendationText = $this->formatRecommendation($photo);
-                    if ($recommendationText !== 'No recommendation documented') {
-                        $recommendations[] = $recommendationText;
-                    }
+        // Eager load everything to avoid N+1 death
+        $inspection->load('photos.photoReport.finding', 'photos.photoReport.recommendation');
+
+        foreach ($inspection->photos as $photo) {
+            if ($photo->photoReport) {
+                $f = $this->formatFinding($photo);
+                $r = $this->formatRecommendation($photo);
+                
+                $cat = optional($photo->photoReport->finding)->category;
+                if ($f !== 'No finding documented') {
+                    if ($cat === 'external') $ext[] = $f;
+                    elseif ($cat === 'internal') $int[] = $f;
                 }
+                
+                if ($r !== 'No recommendation documented') $recs[] = $r;
             }
         }
 
-        // Format Strings for Template
-        $extStr = '';
-        foreach ($externalFindings as $i => $f) $extStr .= "1." . ($i + 1) . " " . $f . "\n";
-        
-        $intStr = '';
-        foreach ($internalFindings as $i => $f) $intStr .= "2." . ($i + 1) . " " . $f . "\n";
-        
-        $recStr = '';
-        foreach (array_unique($recommendations) as $i => $r) $recStr .= ($i + 1) . ". " . $r . "\n";
-
-        $template->setValue('external_findings', $extStr);
-        $template->setValue('internal_findings', $intStr);
-        $template->setValue('front_page_recommendations', $recStr);
+        $template->setValue('external_findings', collect($ext)->map(fn($f, $i) => "1." . ($i+1) . " $f")->implode("\n"));
+        $template->setValue('internal_findings', collect($int)->map(fn($f, $i) => "2." . ($i+1) . " $f")->implode("\n"));
+        $template->setValue('front_page_recommendations', collect($recs)->unique()->map(fn($r, $i) => ($i+1) . ". $r")->implode("\n"));
     }
 
+    /**
+     * Using Code 1's implementation because it includes the ABSOLUTE PATH fix
+     * which is critical for image rendering in PHPWord.
+     */
     private function fillPhotos(TemplateProcessor $template, Inspection $inspection)
     {
-        $groupedPhotos = Photo::getGroupedPhotos($inspection->id);
-        $rowData = [];
+        // Use the relationship directly instead of the static helper for better control
+        $grouped = $inspection->photos->groupBy('group_id');
         
-        foreach ($groupedPhotos as $groupNumber => $photos) {
-            $row = [
-                'group_number' => $groupNumber,
-                'photo_label' => 'Photo ' . $groupNumber,
-            ];
+        $template->cloneRow('row', $grouped->count());
+
+        foreach ($grouped->values() as $index => $photos) {
+            $rowNum = $index + 1;
+            $template->setValue("photo_label#$rowNum", "Photo Group " . ($index + 1));
             
             $findings = [];
             $recommendations = [];
-            
+
             foreach ($photos as $photo) {
-                $pos = $photo->group_position;
-                $row["photo{$pos}_number"] = $photo->photo_number;
-                $row["photo{$pos}_path"] = $photo->path ? storage_path('app/public/' . $photo->path) : null;
+                $pos = $photo->group_position ?? 1; // 1, 2, or 3
                 
-                $findings[] = $photo->photo_number . ': ' . $this->formatFinding($photo);
-                $recommendations[] = $photo->photo_number . ': ' . $this->formatRecommendation($photo);
-            }
-            
-            // Fill missing slots if row has less than 3 photos
-            for ($i = 1; $i <= 3; $i++) {
-                if (!isset($row["photo{$i}_number"])) {
-                    $row["photo{$i}_number"] = '';
-                    $row["photo{$i}_path"] = null;
-                }
-            }
-            
-            $row['findings'] = implode("\n\n", $findings);
-            $row['recommendations'] = implode("\n\n", $recommendations);
-            $rowData[] = $row;
-        }
+                $template->setValue("photo{$pos}_number#$rowNum", $photo->photo_number);
+                
+                // --- THE FIX FROM CODE 1: ABSOLUTE FILE SYSTEM PATH ---
+                // We need the physical path on the server, not a URL
+                $imagePath = storage_path('app/public/' . $photo->path);
 
-        $template->cloneRow('row', count($rowData));
-
-        foreach ($rowData as $index => $row) {
-            $rowNum = $index + 1;
-            $template->setValue("photo_label#{$rowNum}", $row['photo_label']);
-            $template->setValue("findings#{$rowNum}", $row['findings']);
-            $template->setValue("recommendations#{$rowNum}", $row['recommendations']);
-            
-            for ($i = 1; $i <= 3; $i++) {
-                $template->setValue("photo{$i}_number#{$rowNum}", $row["photo{$i}_number"]);
-                if ($row["photo{$i}_path"] && file_exists($row["photo{$i}_path"])) {
-                    $template->setImageValue("photo{$i}_image#{$rowNum}", [
-                        'path' => $row["photo{$i}_path"],
-                        'width' => 180, 'height' => 135, 'ratio' => true,
+                if (file_exists($imagePath)) {
+                    $template->setImageValue("photo{$pos}_image#$rowNum", [
+                        'path'   => $imagePath,
+                        'width'  => 180,
+                        'height' => 135,
+                        'ratio'  => true
                     ]);
                 } else {
-                    $template->setValue("photo{$i}_image#{$rowNum}", $row["photo{$i}_number"] ? 'No Image' : '');
+                    $template->setValue("photo{$pos}_image#$rowNum", 'Image Missing');
                 }
+
+                $findings[] = $photo->photo_number . ": " . $this->formatFinding($photo);
+                $recommendations[] = $photo->photo_number . ": " . $this->formatRecommendation($photo);
             }
-            $template->setValue("row#{$rowNum}", "");
+
+            $template->setValue("findings#$rowNum", implode("\n\n", $findings));
+            $template->setValue("recommendations#$rowNum", implode("\n\n", $recommendations));
+            
+            $template->setValue("row#$rowNum", ""); 
         }
     }
 
-    private function formatFinding($photo)
-    {
-        if (!$photo->photoReport) return 'No finding documented';
-        if ($photo->photoReport->finding) return $photo->photoReport->finding->description;
-        if ($photo->photoReport->custom_finding) return $photo->photoReport->custom_finding;
-        return 'No finding documented';
+    private function formatFinding($photo) {
+        return $photo->photoReport?->finding?->description ?? $photo->photoReport?->custom_finding ?? 'No finding documented';
     }
 
-    private function formatRecommendation($photo)
-    {
-        if (!$photo->photoReport) return 'No recommendation documented';
-        if ($photo->photoReport->recommendation) return $photo->photoReport->recommendation->description;
-        if ($photo->photoReport->custom_recommendation) return $photo->photoReport->custom_recommendation;
-        return 'No recommendation documented';
+    private function formatRecommendation($photo) {
+        return $photo->photoReport?->recommendation?->description ?? $photo->photoReport?->custom_recommendation ?? 'No recommendation documented';
     }
-
-
 }
